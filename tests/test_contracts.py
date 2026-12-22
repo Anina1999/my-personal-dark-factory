@@ -2,12 +2,14 @@ import pytest
 from pydantic import ValidationError
 
 from factory.contracts import (
+    AuditReport,
     Claim,
     Finding,
     Implementation,
     ManagerDecision,
     Plan,
     ProjectProfile,
+    Report,
     Review,
     Ticket,
     TicketList,
@@ -193,3 +195,42 @@ def test_project_profile_requires_test_command_field():
 
     with pytest.raises(ValidationError, match="test_command"):
         ProjectProfile(**data)
+
+
+VALID_REPORT = {
+    "status": "done",
+    "summary": "All 3 tickets are merged",
+    "blocked_tickets": [],
+    "suggestions": ["Add a password reset page"],
+}
+
+
+def test_audit_report_contains_finding_objects():
+    audit = AuditReport(findings=[VALID_FINDING], evidence=["runs/demo/osv.json"])
+
+    assert audit.findings[0].severity == "blocking"
+
+
+def test_report_accepts_done():
+    report = Report(**VALID_REPORT)
+
+    assert report.status == "done"
+
+
+def test_report_rejects_done_with_blocked_tickets():
+    with pytest.raises(ValidationError, match="blocked tickets"):
+        Report(**{**VALID_REPORT, "blocked_tickets": ["T2"]})
+
+
+def test_report_accepts_blocked_with_blocked_tickets():
+    data = {**VALID_REPORT, "status": "blocked", "blocked_tickets": ["T2"]}
+
+    report = Report(**data)
+
+    assert report.blocked_tickets == ["T2"]
+
+
+def test_report_accepts_blocked_without_blocked_tickets():
+    report = Report(**{**VALID_REPORT, "status": "blocked"})
+
+    assert report.status == "blocked"

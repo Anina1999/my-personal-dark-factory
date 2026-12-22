@@ -78,3 +78,22 @@ class ProjectProfile(Contract):
     test_command: str | None
     baseline_commit: str
     assumptions: list[str]
+
+
+class AuditReport(Contract):
+    findings: list[Finding]
+    evidence: list[str]
+
+
+class Report(Contract):
+    status: Literal["done", "blocked"]
+    summary: str
+    blocked_tickets: list[str]
+    suggestions: list[str]
+
+    @model_validator(mode="after")
+    def check_status(self):
+        if self.status == "done" and self.blocked_tickets:
+            raise ValueError("done report has blocked tickets")
+
+        return self
