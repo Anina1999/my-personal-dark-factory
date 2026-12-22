@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from factory.contracts import Finding, Implementation, Plan
+from factory.contracts import Finding, Implementation, Plan, Review
 
 VALID_FINDING = {
     "severity": "blocking",
@@ -59,3 +59,26 @@ def test_implementation_accepts_valid_data():
 def test_implementation_requires_commit():
     with pytest.raises(ValidationError, match="commit"):
         Implementation(ticket_id="T1")
+
+VALID_REVIEW = {
+    "ticket_id": "T1",
+    "target": "74ea802",
+    "verdict": "changes",
+    "findings": [VALID_FINDING],
+    "evidence": ["runs/demo/checks.log"],
+}
+
+def test_review_turns_findings_into_objects():
+    review = Review(**VALID_REVIEW)
+
+    assert review.findings[0].severity == "blocking"
+
+def test_review_rejects_agreed_with_blocking_finding():
+    with pytest.raises(ValidationError, match="blocking finding"):
+        Review(**{**VALID_REVIEW, "verdict": "agreed"})
+
+def test_review_accepts_agreed_with_minor_finding():
+    minor = {**VALID_FINDING, "severity": "minor"}
+    review = Review(**{**VALID_REVIEW, "verdict": "agreed", "findings": [minor]})
+
+    assert review.verdict == "agreed"

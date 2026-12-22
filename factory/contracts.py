@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -20,3 +20,20 @@ class Plan(Contract):
 class Implementation(Contract):
     ticket_id: str
     commit: str
+
+class Review(Contract):
+    ticket_id: str
+    target: str
+    verdict: Literal["agreed", "changes", "blocked"]
+    findings: list[Finding]
+    evidence: list[str]
+
+    @model_validator(mode="after")
+    def check_verdict(self):
+        has_blocking = any(f.severity == "blocking" for f in self.findings)
+
+        if self.verdict == "agreed" and has_blocking: 
+            raise ValueError("agreed review has a blocking finding")
+        
+        return self
+        
