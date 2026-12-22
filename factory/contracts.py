@@ -41,3 +41,59 @@ class Review(Contract):
             raise ValueError("agreed review has a blocking finding")
 
         return self
+
+
+class Ticket(Contract):
+    id: str
+    goal: str
+    criteria: list[str] = Field(min_length=1)
+    depends_on: list[str]
+
+
+class TicketList(Contract):
+    items: list[Ticket] = Field(min_length=1)
+    assumptions: list[str]
+
+
+class ManagerDecision(Contract):
+    ticket_id: str
+    reason: str
+    decision: Literal["author", "reviewer", "blocked"]
+
+
+class Claim(Contract):
+    text: str
+    evidence: list[str] = Field(min_length=1)
+    confidence: Literal["confirmed", "inferred"]
+
+
+class ProjectProfile(Contract):
+    purpose: list[Claim]
+    structure: list[Claim]
+    conventions: list[Claim]
+    working: list[Claim]
+    unfinished: list[Claim]
+    risks: list[Claim]
+    build_command: str | None
+    test_command: str | None
+    baseline_commit: str
+    assumptions: list[str]
+
+
+class AuditReport(Contract):
+    findings: list[Finding]
+    evidence: list[str]
+
+
+class Report(Contract):
+    status: Literal["done", "blocked"]
+    summary: str
+    blocked_tickets: list[str]
+    suggestions: list[str]
+
+    @model_validator(mode="after")
+    def check_status(self):
+        if self.status == "done" and self.blocked_tickets:
+            raise ValueError("done report has blocked tickets")
+
+        return self

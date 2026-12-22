@@ -1,7 +1,19 @@
 import pytest
 from pydantic import ValidationError
 
-from factory.contracts import Finding, Implementation, Plan, Review
+from factory.contracts import (
+    AuditReport,
+    Claim,
+    Finding,
+    Implementation,
+    ManagerDecision,
+    Plan,
+    ProjectProfile,
+    Report,
+    Review,
+    Ticket,
+    TicketList,
+)
 
 VALID_FINDING = {
     "severity": "blocking",
@@ -93,3 +105,132 @@ def test_review_accepts_agreed_with_minor_finding():
     review = Review(**{**VALID_REVIEW, "verdict": "agreed", "findings": [minor]})
 
     assert review.verdict == "agreed"
+
+
+VALID_TICKET = {
+    "id": "T2",
+    "goal": "show an error for a wrong password",
+    "criteria": ["A wrong password returns status 401"],
+    "depends_on": ["T1"],
+}
+
+
+def test_ticket_accepts_valid_data():
+    ticket = Ticket(**VALID_TICKET)
+
+    assert ticket.depends_on == ["T1"]
+
+
+def test_ticket_requires_criteria():
+    with pytest.raises(ValidationError, match="at least 1 item"):
+        Ticket(**{**VALID_TICKET, "criteria": []})
+
+
+def test_tickets_contains_ticket_objects():
+    ticket_list = TicketList(items=[VALID_TICKET], assumptions=[])
+
+    assert ticket_list.items[0].id == "T2"
+
+
+def test_ticket_list_rejects_empty_items():
+    with pytest.raises(ValidationError, match="at least 1 item"):
+        TicketList(items=[], assumptions=[])
+
+
+@pytest.mark.parametrize("decision", ["author", "reviewer", "blocked"])
+def test_manager_decision_accepts_known_decisions(decision):
+    manager_decision = ManagerDecision(
+        ticket_id="T2", decision=decision, reason="The test proves it"
+    )
+
+    assert manager_decision.decision == decision
+
+
+def test_manager_decision_rejects_unknown_decision():
+    with pytest.raises(ValidationError, match="decision"):
+        ManagerDecision(ticket_id="T2", decision="maybe", reason="Not sure")
+
+
+VALID_CLAIM = {
+    "text": "The app stores users in SQLite",
+    "evidence": ["src/db.py:12"],
+    "confidence": "confirmed",
+}
+
+VALID_PROFILE = {
+    "purpose": [VALID_CLAIM],
+    "structure": [],
+    "conventions": [],
+    "working": [],
+    "unfinished": [],
+    "risks": [],
+    "build_command": None,
+    "test_command": "uv run pytest",
+    "baseline_commit": "74ea802",
+    "assumptions": [],
+}
+
+
+def test_claim_accepts_valid_data():
+    claim = Claim(**VALID_CLAIM)
+
+    assert claim.confidence == "confirmed"
+
+
+def test_claim_requires_evidence():
+    with pytest.raises(ValidationError, match="at least 1 item"):
+        Claim(**{**VALID_CLAIM, "evidence": []})
+
+
+def test_project_profile_accepts_missing_build_command():
+    profile = ProjectProfile(**VALID_PROFILE)
+
+    assert profile.build_command is None
+    assert profile.purpose[0].evidence == ["src/db.py:12"]
+
+
+def test_project_profile_requires_test_command_field():
+    data = {**VALID_PROFILE}
+    del data["test_command"]
+
+    with pytest.raises(ValidationError, match="test_command"):
+        ProjectProfile(**data)
+
+
+VALID_REPORT = {
+    "status": "done",
+    "summary": "All 3 tickets are merged",
+    "blocked_tickets": [],
+    "suggestions": ["Add a password reset page"],
+}
+
+
+def test_audit_report_contains_finding_objects():
+    audit = AuditReport(findings=[VALID_FINDING], evidence=["runs/demo/osv.json"])
+
+    assert audit.findings[0].severity == "blocking"
+
+
+def test_report_accepts_done():
+    report = Report(**VALID_REPORT)
+
+    assert report.status == "done"
+
+
+def test_report_rejects_done_with_blocked_tickets():
+    with pytest.raises(ValidationError, match="blocked tickets"):
+        Report(**{**VALID_REPORT, "blocked_tickets": ["T2"]})
+
+
+def test_report_accepts_blocked_with_blocked_tickets():
+    data = {**VALID_REPORT, "status": "blocked", "blocked_tickets": ["T2"]}
+
+    report = Report(**data)
+
+    assert report.blocked_tickets == ["T2"]
+
+
+def test_report_accepts_blocked_without_blocked_tickets():
+    report = Report(**{**VALID_REPORT, "status": "blocked"})
+
+    assert report.status == "blocked"
