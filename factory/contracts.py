@@ -41,3 +41,18 @@ class Review(Contract):
             raise ValueError("agreed review has a blocking finding")
 
         return self
+
+class Ticket(Contract):
+    id: str
+    goal: str
+    criteria: list[str] = Field(min_length=1)
+    depends_on: list[str]
+
+class TicketList(Contract): 
+    items: list[Ticket] = Field(min_length=1)
+    assumptions: list[str]
+
+class ManagerDecision(Contract):
+    ticket_id: str
+    reason: str
+    decision: Literal["author", "reviewer", "blocked"]
