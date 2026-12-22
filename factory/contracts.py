@@ -42,17 +42,39 @@ class Review(Contract):
 
         return self
 
+
 class Ticket(Contract):
     id: str
     goal: str
     criteria: list[str] = Field(min_length=1)
     depends_on: list[str]
 
-class TicketList(Contract): 
+
+class TicketList(Contract):
     items: list[Ticket] = Field(min_length=1)
     assumptions: list[str]
+
 
 class ManagerDecision(Contract):
     ticket_id: str
     reason: str
     decision: Literal["author", "reviewer", "blocked"]
+
+
+class Claim(Contract):
+    text: str
+    evidence: list[str] = Field(min_length=1)
+    confidence: Literal["confirmed", "inferred"]
+
+
+class ProjectProfile(Contract):
+    purpose: list[Claim]
+    structure: list[Claim]
+    conventions: list[Claim]
+    working: list[Claim]
+    unfinished: list[Claim]
+    risks: list[Claim]
+    build_command: str | None
+    test_command: str | None
+    baseline_commit: str
+    assumptions: list[str]
