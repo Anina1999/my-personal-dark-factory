@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from factory.contracts import Finding
+from factory.contracts import Finding, Implementation, Plan
 
 VALID_FINDING = {
     "severity": "blocking",
@@ -30,3 +30,32 @@ def test_finding_requires_reproduce():
 def test_finding_rejects_unknown_field():
     with pytest.raises(ValidationError, match = "color"):
         Finding (**VALID_FINDING, color="red")
+
+VALID_PLAN = {
+    "ticket_id": "T1",
+    "changes": ["Rejects empty passwords in src/login.py"],
+    "tests": ["Empty passwords return an error"],
+    "risks": [],
+}
+
+def test_plan_accepts_valid_data():
+    plan = Plan(**VALID_PLAN)
+
+    assert plan.ticket_id == "T1"
+    assert plan.risks == []
+
+@pytest.mark.parametrize("field", ["changes", "tests"])
+
+def test_plan_rejects_empty_list(field):
+    with pytest.raises(ValidationError, match="at least 1 item"):
+
+        Plan(**{**VALID_PLAN, field: []})
+
+def test_implementation_accepts_valid_data():
+    implementation = Implementation(ticket_id="T1", commit="74ea802")
+
+    assert implementation.commit == "74ea802"
+
+def test_implementation_requires_commit():
+    with pytest.raises(ValidationError, match="commit"):
+        Implementation(ticket_id="T1")
