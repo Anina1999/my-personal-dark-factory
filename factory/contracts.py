@@ -11,7 +11,7 @@ class Finding(Contract):
     severity: Literal["blocking", "minor"]
     where: str
     problem: str
-    reproduce: str
+    reproduce: str = Field(min_length=1)
 
 
 class Plan(Contract):
