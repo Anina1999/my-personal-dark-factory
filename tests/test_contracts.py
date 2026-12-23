@@ -235,6 +235,7 @@ def test_report_accepts_blocked_without_blocked_tickets():
 
     assert report.status == "blocked"
 
+
 def test_finding_rejects_empty_reproduce():
     with pytest.raises(ValidationError, match="at least 1 character"):
         Finding(**{**VALID_FINDING, "reproduce": ""})
