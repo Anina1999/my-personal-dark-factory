@@ -13,18 +13,30 @@ from factory.contracts import (
 
 
 class FakeAgents:
-    async def write_plan(self, ticket: Ticket) -> Plan:
+    async def write_plan(self, ticket: Ticket, review: Review | None = None) -> Plan:
+        changes = [ticket.goal]
+
+        if review:
+            changes += [finding.problem for finding in review.findings]
+
         return Plan(
             ticket_id=ticket.id,
-            changes=[ticket.goal],
+            changes=changes,
             tests=ticket.criteria,
             risks=[],
         )
 
-    async def write_code(self, plan: Plan) -> Implementation:
+    async def write_code(
+        self, plan: Plan, review: Review | None = None
+    ) -> Implementation:
+        commit = f"fake-commit-{plan.ticket_id}"
+
+        if review:
+            commit = f"{review.target}-fix"
+
         return Implementation(
             ticket_id=plan.ticket_id,
-            commit=f"fake-commit-{plan.ticket_id}",
+            commit=commit,
         )
 
     async def review_plan(self, plan: Plan, target: str) -> Review:

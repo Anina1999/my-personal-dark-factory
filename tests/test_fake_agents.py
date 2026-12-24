@@ -1,11 +1,26 @@
 from factory.agents.fake import FakeAgents
-from factory.contracts import Implementation, Ticket
+from factory.contracts import Finding, Implementation, Review, Ticket
 
 TICKET = Ticket(
     id="T1",
     goal="Greet the user",
     criteria=["The app prints hello"],
     depends_on=[],
+)
+
+REVIEW = Review(
+    ticket_id="T1",
+    target="fake-commit-T1",
+    verdict="changes",
+    findings=[
+        Finding(
+            severity="blocking",
+            where="app.py:3",
+            problem="The app crashes without a name",
+            reproduce="Run the app with an empty name",
+        )
+    ],
+    evidence=[],
 )
 
 
@@ -92,3 +107,18 @@ async def test_audit_project_finds_no_problems():
 
     assert audit.findings == []
     assert audit.evidence == ["fake-audit-74ea802"]
+
+
+async def test_write_plan_includes_the_review_findings():
+    agents = FakeAgents()
+    plan = await agents.write_plan(TICKET, review=REVIEW)
+
+    assert plan.changes == ["Greet the user", "The app crashes without a name"]
+
+
+async def test_write_code_makes_a_new_commit_after_a_review():
+    agents = FakeAgents()
+    plan = await agents.write_plan(TICKET)
+    implementation = await agents.write_code(plan, review=REVIEW)
+
+    assert implementation.commit == "fake-commit-T1-fix"
