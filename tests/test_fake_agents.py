@@ -41,3 +41,37 @@ async def test_review_code_agrees_with_the_given_commit():
 
     assert review.verdict == "agreed"
     assert review.target == "74ea802"
+
+
+async def test_create_ticket_returns_two_dependent_tickets():
+    agents = FakeAgents()
+    ticket_list = await agents.create_tickets("Build a greeter", profile=None)
+
+    assert [ticket.id for ticket in ticket_list.items] == ["T1", "T2"]
+    assert ticket_list.items[1].depends_on == ["T1"]
+
+
+async def test_resolve_dispute_sides_with_the_author():
+    agents = FakeAgents()
+    implementation = Implementation(ticket_id="T1", commit="74ea802")
+
+    review = await agents.review_code(implementation)
+    decision = await agents.resolve_dispute(review)
+
+    assert decision.ticket_id == "T1"
+    assert decision.decision == "author"
+
+
+async def test_write_report_is_done_without_blocked_tickets():
+    agents = FakeAgents()
+    report = await agents.write_report(blocked_tickets=[])
+
+    assert report.status == "done"
+
+
+async def test_write_report_is_blocked_with_blocked_tickets():
+    agents = FakeAgents()
+    report = await agents.write_report(blocked_tickets=["T2"])
+
+    assert report.status == "blocked"
+    assert report.blocked_tickets == ["T2"]

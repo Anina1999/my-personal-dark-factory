@@ -1,4 +1,13 @@
-from factory.contracts import Implementation, Plan, Review, Ticket
+from factory.contracts import (
+    Implementation,
+    ManagerDecision,
+    Plan,
+    ProjectProfile,
+    Report,
+    Review,
+    Ticket,
+    TicketList,
+)
 
 
 class FakeAgents:
@@ -32,4 +41,38 @@ class FakeAgents:
             verdict="agreed",
             findings=[],
             evidence=[],
+        )
+
+    async def create_tickets(
+        self, task: str, profile: ProjectProfile | None
+    ) -> TicketList:
+        first = Ticket(
+            id="T1",
+            goal=task,
+            criteria=["The app works"],
+            depends_on=[],
+        )
+
+        second = Ticket(
+            id="T2",
+            goal="Write the README",
+            criteria=["The README explains how to run the app"],
+            depends_on=["T1"],
+        )
+
+        return TicketList(items=[first, second], assumptions=[])
+
+    async def resolve_dispute(self, review: Review) -> ManagerDecision:
+        return ManagerDecision(
+            ticket_id=review.ticket_id,
+            decision="author",
+            reason="The fake manager always sides with the author",
+        )
+
+    async def write_report(self, blocked_tickets: list[str]) -> Report:
+        return Report(
+            status="blocked" if blocked_tickets else "done",
+            summary="The work is blocked due to a blocked ticket",
+            blocked_tickets=blocked_tickets,
+            suggestions=[],
         )
