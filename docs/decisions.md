@@ -19,3 +19,11 @@
 - Unknown fields: the code expects an exact format, so an extra or misspelled field is an error.
 
 **Trade-off:** A small typo rejects the whole answer, and a retry costs time and money.
+
+## 2026-12-24: Build the graph with fake agents first
+
+**Decision:** I use fake agents until the graph works, then replace them with real ones, one at a time. The tests keep using the fake ones.
+
+**Why:** I can see the whole flow working before spending a dollar on real agents. If something breaks, I know it is the graph, not the model.
+
+**Trade-off:** Fake agents do not prove that real agents think well, answer in the right format or finish on time.

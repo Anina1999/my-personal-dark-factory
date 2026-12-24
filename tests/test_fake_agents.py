@@ -1,0 +1,94 @@
+from factory.agents.fake import FakeAgents
+from factory.contracts import Implementation, Ticket
+
+TICKET = Ticket(
+    id="T1",
+    goal="Greet the user",
+    criteria=["The app prints hello"],
+    depends_on=[],
+)
+
+
+async def test_write_plan_is_for_the_given_ticket():
+    agents = FakeAgents()
+    plan = await agents.write_plan(TICKET)
+
+    assert plan.ticket_id == "T1"
+
+
+async def test_write_code_returns_a_commit_for_the_ticket():
+    agents = FakeAgents()
+    plan = await agents.write_plan(TICKET)
+    implementation = await agents.write_code(plan)
+
+    assert implementation.ticket_id == "T1"
+    assert implementation.commit == "fake-commit-T1"
+
+
+async def test_review_plan_agrees_with_the_given_version():
+    agents = FakeAgents()
+    plan = await agents.write_plan(TICKET)
+    review = await agents.review_plan(plan, target="T1-plan-1")
+
+    assert review.verdict == "agreed"
+    assert review.target == "T1-plan-1"
+
+
+async def test_review_code_agrees_with_the_given_commit():
+    agents = FakeAgents()
+    implementation = Implementation(ticket_id="T1", commit="74ea802")
+    review = await agents.review_code(implementation)
+
+    assert review.verdict == "agreed"
+    assert review.target == "74ea802"
+
+
+async def test_create_ticket_returns_two_dependent_tickets():
+    agents = FakeAgents()
+    ticket_list = await agents.create_tickets("Build a greeter", profile=None)
+
+    assert [ticket.id for ticket in ticket_list.items] == ["T1", "T2"]
+    assert ticket_list.items[1].depends_on == ["T1"]
+
+
+async def test_resolve_dispute_sides_with_the_author():
+    agents = FakeAgents()
+    implementation = Implementation(ticket_id="T1", commit="74ea802")
+
+    review = await agents.review_code(implementation)
+    decision = await agents.resolve_dispute(review)
+
+    assert decision.ticket_id == "T1"
+    assert decision.decision == "author"
+
+
+async def test_write_report_is_done_without_blocked_tickets():
+    agents = FakeAgents()
+    report = await agents.write_report(blocked_tickets=[])
+
+    assert report.status == "done"
+
+
+async def test_write_report_is_blocked_with_blocked_tickets():
+    agents = FakeAgents()
+    report = await agents.write_report(blocked_tickets=["T2"])
+
+    assert report.status == "blocked"
+    assert report.blocked_tickets == ["T2"]
+
+
+async def test_analyze_project_describes_the_given_repo():
+    agents = FakeAgents()
+    profile = await agents.analyze_project("/projects/greeter")
+
+    assert profile.purpose[0].confidence == "confirmed"
+    assert profile.purpose[0].evidence == ["/projects/greeter/README.md"]
+    assert profile.test_command is None
+
+
+async def test_audit_project_finds_no_problems():
+    agents = FakeAgents()
+    audit = await agents.audit_project(commit="74ea802")
+
+    assert audit.findings == []
+    assert audit.evidence == ["fake-audit-74ea802"]
