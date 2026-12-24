@@ -1,4 +1,6 @@
 from factory.contracts import (
+    AuditReport,
+    Claim,
     Implementation,
     ManagerDecision,
     Plan,
@@ -76,3 +78,26 @@ class FakeAgents:
             blocked_tickets=blocked_tickets,
             suggestions=[],
         )
+
+    async def analyze_project(self, repo_path: str) -> ProjectProfile:
+        purpose = Claim(
+            text="The app greets the user",
+            evidence=[f"{repo_path}/README.md"],
+            confidence="confirmed",
+        )
+
+        return ProjectProfile(
+            purpose=[purpose],
+            structure=[],
+            conventions=[],
+            working=[],
+            unfinished=[],
+            risks=[],
+            build_command=None,
+            test_command=None,
+            baseline_commit="fake-baseline",
+            assumptions=[],
+        )
+
+    async def audit_project(self, commit: str) -> AuditReport:
+        return AuditReport(findings=[], evidence=[f"fake-audit-{commit}"])

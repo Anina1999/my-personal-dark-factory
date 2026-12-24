@@ -75,3 +75,20 @@ async def test_write_report_is_blocked_with_blocked_tickets():
 
     assert report.status == "blocked"
     assert report.blocked_tickets == ["T2"]
+
+
+async def test_analyze_project_describes_the_given_repo():
+    agents = FakeAgents()
+    profile = await agents.analyze_project("/projects/greeter")
+
+    assert profile.purpose[0].confidence == "confirmed"
+    assert profile.purpose[0].evidence == ["/projects/greeter/README.md"]
+    assert profile.test_command is None
+
+
+async def test_audit_project_finds_no_problems():
+    agents = FakeAgents()
+    audit = await agents.audit_project(commit="74ea802")
+
+    assert audit.findings == []
+    assert audit.evidence == ["fake-audit-74ea802"]
