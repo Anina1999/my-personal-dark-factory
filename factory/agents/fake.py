@@ -40,18 +40,15 @@ class FakeAgents:
         )
 
     async def review_plan(self, plan: Plan, target: str) -> Review:
-        return Review(
-            ticket_id=plan.ticket_id,
-            target=target,
-            verdict="agreed",
-            findings=[],
-            evidence=[],
-        )
+        return self._review(plan.ticket_id, target)
 
     async def review_code(self, implementation: Implementation) -> Review:
+        return self._review(implementation.ticket_id, target=implementation.commit)
+
+    def _review(self, ticket_id: str, target: str) -> Review:
         return Review(
-            ticket_id=implementation.ticket_id,
-            target=implementation.commit,
+            ticket_id=ticket_id,
+            target=target,
             verdict="agreed",
             findings=[],
             evidence=[],
