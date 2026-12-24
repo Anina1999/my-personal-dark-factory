@@ -74,7 +74,7 @@ class FakeAgents:
     async def write_report(self, blocked_tickets: list[str]) -> Report:
         return Report(
             status="blocked" if blocked_tickets else "done",
-            summary="The work is blocked due to a blocked ticket",
+            summary="Fake run finished",
             blocked_tickets=blocked_tickets,
             suggestions=[],
         )
