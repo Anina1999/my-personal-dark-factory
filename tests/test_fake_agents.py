@@ -147,3 +147,24 @@ async def test_review_plan_has_its_own_verdicts():
 
     assert plan_review.verdict == "blocked"
     assert code_review.verdict == "agreed"
+
+
+async def test_resolve_dispute_follows_the_scripted_decisions():
+    agents = FakeAgents(decisions=["blocked"])
+
+    first = await agents.resolve_dispute(REVIEW)
+    second = await agents.resolve_dispute(REVIEW)
+
+    assert first.decision == "blocked"
+    assert second.decision == "author"
+
+
+async def test_audit_project_reports_each_scripted_finding_once():
+    finding = REVIEW.findings[0]
+    agents = FakeAgents(audit_findings=[finding])
+
+    first = await agents.audit_project(commit="74ea802")
+    second = await agents.audit_project(commit="74ea802-fix")
+
+    assert first.findings == [finding]
+    assert second.findings == []

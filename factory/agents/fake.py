@@ -25,9 +25,13 @@ class FakeAgents:
         self,
         plan_verdicts: list[str] | None = None,
         code_verdicts: list[str] | None = None,
+        decisions: list[str] | None = None,
+        audit_findings: list[str] | None = None,
     ):
         self.plan_verdicts = list(plan_verdicts or [])
         self.code_verdicts = list(code_verdicts or [])
+        self.decisions = list(decisions or [])
+        self.audit_findings = list(audit_findings or [])
 
     async def write_plan(self, ticket: Ticket, review: Review | None = None) -> Plan:
         changes = [ticket.goal]
@@ -94,10 +98,11 @@ class FakeAgents:
         return TicketList(items=[first, second], assumptions=[])
 
     async def resolve_dispute(self, review: Review) -> ManagerDecision:
+        decision = self.decisions.pop(0) if self.decisions else "author"
         return ManagerDecision(
             ticket_id=review.ticket_id,
-            decision="author",
-            reason="The fake manager always sides with the author",
+            decision=decision,
+            reason="Fake decision",
         )
 
     async def write_report(self, blocked_tickets: list[str]) -> Report:
@@ -129,4 +134,6 @@ class FakeAgents:
         )
 
     async def audit_project(self, commit: str) -> AuditReport:
-        return AuditReport(findings=[], evidence=[f"fake-audit-{commit}"])
+        findings = [self.audit_findings.pop(0)] if self.audit_findings else []
+
+        return AuditReport(findings=findings, evidence=[f"fake-audit-{commit}"])
