@@ -26,7 +26,7 @@ class FakeAgents:
         plan_verdicts: list[str] | None = None,
         code_verdicts: list[str] | None = None,
         decisions: list[str] | None = None,
-        audit_findings: list[str] | None = None,
+        audit_findings: list[Finding] | None = None,
     ):
         self.plan_verdicts = list(plan_verdicts or [])
         self.code_verdicts = list(code_verdicts or [])
