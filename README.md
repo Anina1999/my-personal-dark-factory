@@ -10,6 +10,26 @@ A Python program built with LangGraph controls the process: order, timeouts, ret
 
 Every run is designed to end as `done` or `blocked`, with a report.
 
+The graph today:
+
+```mermaid
+graph TD
+    START([Task]) -.->|existing project| analyze_project
+    START -.->|new project| create_tickets
+    analyze_project --> create_tickets
+    create_tickets --> write_plan
+    write_plan --> review_plan
+    review_plan --> write_code
+    write_code --> review_code
+    review_code --> merge
+    merge -.->|next ticket| write_plan
+    merge -.->|all tickets done| audit_project
+    audit_project --> write_report
+    write_report --> END([Done or blocked])
+```
+
+All agents are still fake. Review rounds, limits and resume come next.
+
 ## Why I am building this
 
 I am building this project to deepen my knowledge of Python, LangGraph and multi-agent systems. I come from JavaScript and TypeScript.

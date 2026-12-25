@@ -27,3 +27,11 @@
 **Why:** I can see the whole flow working before spending a dollar on real agents. If something breaks, I know it is the graph, not the model.
 
 **Trade-off:** Fake agents do not prove that real agents think well, answer in the right format or finish on time.
+
+## 2026-12-25: Let LangGraph run the process
+
+**Decision:** LangGraph controls the flow between the agents. The code decides what the next step is, not an agent.
+
+**Why:** An agent can forget whose turn it is or choose the wrong step. Code follows the same rules every time, and tests can check the order. The graph can also be drawn as a diagram, so the flow is easy to see.
+
+**Trade-off:** A step without an outgoing edge ends the run early with no error, so the tests must check the order of the steps.

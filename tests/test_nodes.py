@@ -1,0 +1,117 @@
+from factory.agents.fake import FakeAgents
+from factory.contracts import Implementation, Plan, Ticket
+from factory.nodes import Nodes
+
+TICKET = Ticket(
+    id="T1",
+    goal="Greet the user",
+    criteria=["The app prints hello"],
+    depends_on=[],
+)
+
+PLAN = Plan(
+    ticket_id="T1",
+    changes=["Greet the user"],
+    tests=["The app prints hello"],
+    risks=[],
+)
+
+IMPLEMENTATION = Implementation(ticket_id="T1", commit="74ea802")
+
+
+async def test_create_tickets_saves_the_tickets():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.create_tickets({"task": "Greet the user"})
+
+    assert [ticket.id for ticket in update["tickets"]] == ["T1", "T2"]
+    assert update["merged"] == []
+    assert update["current"] == 0
+
+
+async def test_write_plan_uses_the_current_ticket():
+    second = Ticket(
+        id="T2",
+        goal="Write the README",
+        criteria=["OK"],
+        depends_on=[],
+    )
+
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_plan(
+        {
+            "tickets": [TICKET, second],
+            "current": 1,
+        }
+    )
+
+    assert update["plan"].ticket_id == "T2"
+
+
+async def test_review_plan_names_the_plan_version():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.review_plan({"plan": PLAN})
+
+    assert update["plan_review"].target == "T1-plan-1"
+
+
+async def test_write_code_follows_the_plan():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_code({"plan": PLAN})
+
+    assert update["implementation"].commit == "fake-commit-T1"
+
+
+async def test_review_code_checks_the_same_commit():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.review_code({"implementation": IMPLEMENTATION})
+
+    assert update["code_review"].target == "74ea802"
+
+
+async def test_merge_adds_the_commit_to_the_merged_ones():
+    nodes = Nodes(FakeAgents())
+
+    state = {"implementation": IMPLEMENTATION, "merged": ["c7f6f9a"], "current": 0}
+
+    update = await nodes.merge(state)
+
+    assert update == {"merged": ["c7f6f9a", "74ea802"], "current": 1}
+    assert state["merged"] == ["c7f6f9a"]
+
+
+async def test_write_report_finishes_as_done():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_report({"merged": ["74ea802"]})
+
+    assert update["report"].status == "done"
+
+
+class RecordingAgents(FakeAgents):
+    async def create_tickets(self, task, profile):
+        self.received_profile = profile
+
+        return await super().create_tickets(task, profile)
+
+
+async def test_analyze_project_reads_the_given_repo():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.analyze_project({"repo_path": "./my-project"})
+
+    assert update["profile"].purpose[0].evidence == ["./my-project/README.md"]
+
+
+async def test_create_tickets_gives_the_profile_to_the_manager():
+    agents = RecordingAgents()
+    nodes = Nodes(agents)
+    profile = await agents.analyze_project("./my-project")
+
+    await nodes.create_tickets({"task": "Greet", "profile": profile})
+
+    assert agents.received_profile == profile
+
+
+async def test_audit_project_checks_the_last_merged_commit():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.audit_project({"merged": ["c7f6f9a", "74ea802"]})
+
+    assert update["audit"].evidence == ["fake-audit-74ea802"]
