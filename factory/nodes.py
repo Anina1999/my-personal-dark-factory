@@ -1,0 +1,59 @@
+from typing import TypedDict
+
+from factory.agents.fake import FakeAgents
+from factory.contracts import Implementation, Plan, Report, Review, Ticket
+
+
+class State(TypedDict, total=False):
+    task: str
+    tickets: list[Ticket]
+    plan: Plan
+    plan_review: Plan
+    implementation: Implementation
+    code_review: Review
+    merged: list[str]
+    report: Report
+
+
+class Nodes:
+    def __init__(self, agents: FakeAgents):
+        self.agents = agents
+
+    async def create_tickets(self, state: State) -> State:
+        ticket_list = await self.agents.create_tickets(state["task"], profile=None)
+
+        return {"tickets": ticket_list.items, "merged": []}
+
+    async def write_plan(self, state: State) -> State:
+        ticket = state["tickets"][0]
+        plan = await self.agents.write_plan(ticket)
+
+        return {"plan": plan}
+
+    async def review_plan(self, state: State) -> State:
+        plan = state["plan"]
+        review = await self.agents.review_plan(plan, target=f"{plan.ticket_id}-plan-1")
+
+        return {"plan_review": review}
+
+    async def write_code(self, state: State) -> State:
+        plan = state["plan"]
+        implementation = await self.agents.write_code(plan)
+
+        return {"implementation": implementation}
+
+    async def review_code(self, state: State) -> State:
+        implementation = state["implementation"]
+        review = await self.agents.review_code(implementation)
+
+        return {"code_review": review}
+
+    async def merge(self, state: State) -> State:
+        implementation = state["implementation"]
+
+        return {"merged": [*state["merged"], implementation.commit]}
+
+    async def write_report(self, state: State) -> State:
+        report = await self.agents.write_report(blocked_tickets=[])
+
+        return {"report": report}
