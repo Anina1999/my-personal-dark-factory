@@ -7,6 +7,7 @@ from factory.contracts import Implementation, Plan, Report, Review, Ticket
 class State(TypedDict, total=False):
     task: str
     tickets: list[Ticket]
+    current: int
     plan: Plan
     plan_review: Review
     implementation: Implementation
@@ -22,10 +23,10 @@ class Nodes:
     async def create_tickets(self, state: State) -> State:
         ticket_list = await self.agents.create_tickets(state["task"], profile=None)
 
-        return {"tickets": ticket_list.items, "merged": []}
+        return {"tickets": ticket_list.items, "merged": [], "current": 0}
 
     async def write_plan(self, state: State) -> State:
-        ticket = state["tickets"][0]
+        ticket = state["tickets"][state["current"]]
         plan = await self.agents.write_plan(ticket)
 
         return {"plan": plan}
@@ -51,7 +52,10 @@ class Nodes:
     async def merge(self, state: State) -> State:
         implementation = state["implementation"]
 
-        return {"merged": [*state["merged"], implementation.commit]}
+        return {
+            "merged": [*state["merged"], implementation.commit],
+            "current": state["current"] + 1,
+        }
 
     async def write_report(self, state: State) -> State:
         report = await self.agents.write_report(blocked_tickets=[])

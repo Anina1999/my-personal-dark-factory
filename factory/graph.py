@@ -4,6 +4,13 @@ from factory.agents.fake import FakeAgents
 from factory.nodes import Nodes, State
 
 
+def after_merge(state: State) -> str:
+    if state["current"] < len(state["tickets"]):
+        return "write_plan"
+
+    return "write_report"
+
+
 def build_graph(agents: FakeAgents):
     nodes = Nodes(agents)
     graph = StateGraph(State)
@@ -22,7 +29,7 @@ def build_graph(agents: FakeAgents):
     graph.add_edge("review_plan", "write_code")
     graph.add_edge("write_code", "review_code")
     graph.add_edge("review_code", "merge")
-    graph.add_edge("merge", "write_report")
+    graph.add_conditional_edges("merge", after_merge, ["write_plan", "write_report"])
     graph.add_edge("write_report", END)
 
     return graph.compile()
