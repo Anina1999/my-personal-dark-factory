@@ -25,3 +25,14 @@ async def test_graph_merges_every_ticket_and_reports_done():
 
     assert result["merged"] == ["fake-commit-T1", "fake-commit-T2"]
     assert result["report"].status == "done"
+
+
+async def test_graph_analyzes_an_existing_project_first():
+    graph = build_graph(FakeAgents())
+    task = {"task": "Greet", "repo_path": "./my-project"}
+    steps = []
+
+    async for update in graph.astream(task, stream_mode="updates"):
+        steps += update
+
+    assert steps[:2] == ["analyze_project", "create_tickets"]

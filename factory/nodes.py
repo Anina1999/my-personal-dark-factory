@@ -1,7 +1,14 @@
 from typing import TypedDict
 
 from factory.agents.fake import FakeAgents
-from factory.contracts import Implementation, Plan, Report, Review, Ticket
+from factory.contracts import (
+    Implementation,
+    Plan,
+    ProjectProfile,
+    Report,
+    Review,
+    Ticket,
+)
 
 
 class State(TypedDict, total=False):
@@ -10,18 +17,28 @@ class State(TypedDict, total=False):
     current: int
     plan: Plan
     plan_review: Review
+    profile: ProjectProfile
     implementation: Implementation
     code_review: Review
     merged: list[str]
     report: Report
+    repo_path: str
 
 
 class Nodes:
     def __init__(self, agents: FakeAgents):
         self.agents = agents
 
+    async def analyze_project(self, state: State) -> State:
+        repo_path = state["repo_path"]
+        profile = await self.agents.analyze_project(repo_path)
+
+        return {"profile": profile}
+
     async def create_tickets(self, state: State) -> State:
-        ticket_list = await self.agents.create_tickets(state["task"], profile=None)
+        ticket_list = await self.agents.create_tickets(
+            state["task"], profile=state.get("profile")
+        )
 
         return {"tickets": ticket_list.items, "merged": [], "current": 0}
 

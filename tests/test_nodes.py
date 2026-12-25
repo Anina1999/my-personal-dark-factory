@@ -28,7 +28,7 @@ async def test_create_tickets_saves_the_tickets():
     assert update["current"] == 0
 
 
-async def test_write_plan_uses_the_first_ticket():
+async def test_write_plan_uses_the_current_ticket():
     second = Ticket(
         id="T2",
         goal="Write the README",
@@ -84,3 +84,27 @@ async def test_write_report_finishes_as_done():
     update = await nodes.write_report({"merged": ["74ea802"]})
 
     assert update["report"].status == "done"
+
+
+class RecordingAgents(FakeAgents):
+    async def create_tickets(self, task, profile):
+        self.recieved_profile = profile
+
+        return await super().create_tickets(task, profile)
+
+
+async def test_analyze_project_reads_the_given_repo():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.analyze_project({"repo_path": "./my-project"})
+
+    assert update["profile"].purpose[0].evidence == ["./my-project/README.md"]
+
+
+async def test_create_tickets_gives_the_profile_to_the_manager():
+    agents = RecordingAgents()
+    nodes = Nodes(agents)
+    profile = await agents.analyze_project("./my-project")
+
+    await nodes.create_tickets({"task": "Greet", "profile": profile})
+
+    assert agents.recieved_profile == profile
