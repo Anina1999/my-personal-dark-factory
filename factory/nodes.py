@@ -8,7 +8,7 @@ class State(TypedDict, total=False):
     task: str
     tickets: list[Ticket]
     plan: Plan
-    plan_review: Plan
+    plan_review: Review
     implementation: Implementation
     code_review: Review
     merged: list[str]

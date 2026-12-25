@@ -1,0 +1,28 @@
+from langgraph.graph import END, START, StateGraph
+
+from factory.agents.fake import FakeAgents
+from factory.nodes import Nodes, State
+
+
+def build_graph(agents: FakeAgents):
+    nodes = Nodes(agents)
+    graph = StateGraph(State)
+
+    graph.add_node("create_tickets", nodes.create_tickets)
+    graph.add_node("write_plan", nodes.write_plan)
+    graph.add_node("review_plan", nodes.review_plan)
+    graph.add_node("write_code", nodes.write_code)
+    graph.add_node("review_code", nodes.review_code)
+    graph.add_node("merge", nodes.merge)
+    graph.add_node("write_report", nodes.write_report)
+
+    graph.add_edge(START, "create_tickets")
+    graph.add_edge("create_tickets", "write_plan")
+    graph.add_edge("write_plan", "review_plan")
+    graph.add_edge("review_plan", "write_code")
+    graph.add_edge("write_code", "review_code")
+    graph.add_edge("review_code", "merge")
+    graph.add_edge("merge", "write_report")
+    graph.add_edge("write_report", END)
+
+    return graph.compile()
