@@ -88,7 +88,7 @@ async def test_write_report_finishes_as_done():
 
 class RecordingAgents(FakeAgents):
     async def create_tickets(self, task, profile):
-        self.recieved_profile = profile
+        self.received_profile = profile
 
         return await super().create_tickets(task, profile)
 
@@ -107,4 +107,11 @@ async def test_create_tickets_gives_the_profile_to_the_manager():
 
     await nodes.create_tickets({"task": "Greet", "profile": profile})
 
-    assert agents.recieved_profile == profile
+    assert agents.received_profile == profile
+
+
+async def test_audit_project_checks_the_last_merged_commit():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.audit_project({"merged": ["c7f6f9a", "74ea802"]})
+
+    assert update["audit"].evidence == ["fake-audit-74ea802"]

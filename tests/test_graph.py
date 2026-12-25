@@ -15,6 +15,7 @@ async def test_graph_repeats_the_steps_from_every_ticket():
         "create_tickets",
         *TICKET_STEPS,
         *TICKET_STEPS,
+        "audit_project",
         "write_report",
     ]
 

@@ -15,7 +15,7 @@ def after_merge(state: State) -> str:
     if state["current"] < len(state["tickets"]):
         return "write_plan"
 
-    return "write_report"
+    return "audit_project"
 
 
 def build_graph(agents: FakeAgents):
@@ -29,6 +29,7 @@ def build_graph(agents: FakeAgents):
     graph.add_node("write_code", nodes.write_code)
     graph.add_node("review_code", nodes.review_code)
     graph.add_node("merge", nodes.merge)
+    graph.add_node("audit_project", nodes.audit_project)
     graph.add_node("write_report", nodes.write_report)
 
     graph.add_conditional_edges(
@@ -40,7 +41,8 @@ def build_graph(agents: FakeAgents):
     graph.add_edge("review_plan", "write_code")
     graph.add_edge("write_code", "review_code")
     graph.add_edge("review_code", "merge")
-    graph.add_conditional_edges("merge", after_merge, ["write_plan", "write_report"])
+    graph.add_conditional_edges("merge", after_merge, ["write_plan", "audit_project"])
+    graph.add_edge("audit_project", "write_report")
     graph.add_edge("write_report", END)
 
     return graph.compile()

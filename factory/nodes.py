@@ -2,6 +2,7 @@ from typing import TypedDict
 
 from factory.agents.fake import FakeAgents
 from factory.contracts import (
+    AuditReport,
     Implementation,
     Plan,
     ProjectProfile,
@@ -12,6 +13,7 @@ from factory.contracts import (
 
 
 class State(TypedDict, total=False):
+    audit: AuditReport
     task: str
     tickets: list[Ticket]
     current: int
@@ -73,6 +75,12 @@ class Nodes:
             "merged": [*state["merged"], implementation.commit],
             "current": state["current"] + 1,
         }
+
+    async def audit_project(self, state: State) -> State:
+        commit = state["merged"][-1]
+        audit = await self.agents.audit_project(commit)
+
+        return {"audit": audit}
 
     async def write_report(self, state: State) -> State:
         report = await self.agents.write_report(blocked_tickets=[])
