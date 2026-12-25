@@ -1,11 +1,26 @@
 from factory.agents.fake import FakeAgents
-from factory.contracts import Implementation, Ticket
+from factory.contracts import Finding, Implementation, Review, Ticket
 
 TICKET = Ticket(
     id="T1",
     goal="Greet the user",
     criteria=["The app prints hello"],
     depends_on=[],
+)
+
+REVIEW = Review(
+    ticket_id="T1",
+    target="fake-commit-T1",
+    verdict="changes",
+    findings=[
+        Finding(
+            severity="blocking",
+            where="app.py:3",
+            problem="The app crashes without a name",
+            reproduce="Run the app with an empty name",
+        )
+    ],
+    evidence=[],
 )
 
 
@@ -92,3 +107,64 @@ async def test_audit_project_finds_no_problems():
 
     assert audit.findings == []
     assert audit.evidence == ["fake-audit-74ea802"]
+
+
+async def test_write_plan_includes_the_review_findings():
+    agents = FakeAgents()
+    plan = await agents.write_plan(TICKET, review=REVIEW)
+
+    assert plan.changes == ["Greet the user", "The app crashes without a name"]
+
+
+async def test_write_code_makes_a_new_commit_after_a_review():
+    agents = FakeAgents()
+    plan = await agents.write_plan(TICKET)
+    implementation = await agents.write_code(plan, review=REVIEW)
+
+    assert implementation.commit == "fake-commit-T1-fix"
+
+
+async def test_review_code_follows_the_scripted_verdicts():
+    agents = FakeAgents(code_verdicts=["changes"])
+    implementation = Implementation(ticket_id="T1", commit="74ea802")
+
+    first = await agents.review_code(implementation)
+    second = await agents.review_code(implementation)
+
+    assert first.verdict == "changes"
+    assert first.findings[0].severity == "blocking"
+    assert second.verdict == "agreed"
+    assert second.findings == []
+
+
+async def test_review_plan_has_its_own_verdicts():
+    agents = FakeAgents(plan_verdicts=["blocked"])
+    plan = await agents.write_plan(TICKET)
+    implementation = await agents.write_code(plan)
+
+    plan_review = await agents.review_plan(plan, target="T1-plan-1")
+    code_review = await agents.review_code(implementation)
+
+    assert plan_review.verdict == "blocked"
+    assert code_review.verdict == "agreed"
+
+
+async def test_resolve_dispute_follows_the_scripted_decisions():
+    agents = FakeAgents(decisions=["blocked"])
+
+    first = await agents.resolve_dispute(REVIEW)
+    second = await agents.resolve_dispute(REVIEW)
+
+    assert first.decision == "blocked"
+    assert second.decision == "author"
+
+
+async def test_audit_project_reports_each_scripted_finding_once():
+    finding = REVIEW.findings[0]
+    agents = FakeAgents(audit_findings=[finding])
+
+    first = await agents.audit_project(commit="74ea802")
+    second = await agents.audit_project(commit="74ea802-fix")
+
+    assert first.findings == [finding]
+    assert second.findings == []

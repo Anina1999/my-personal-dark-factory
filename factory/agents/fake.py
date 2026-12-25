@@ -1,6 +1,7 @@
 from factory.contracts import (
     AuditReport,
     Claim,
+    Finding,
     Implementation,
     ManagerDecision,
     Plan,
@@ -11,37 +12,69 @@ from factory.contracts import (
     TicketList,
 )
 
+FINDING = Finding(
+    severity="blocking",
+    where="app.py:3",
+    problem="The app crashes without a name",
+    reproduce="Run the app with an empty name",
+)
+
 
 class FakeAgents:
-    async def write_plan(self, ticket: Ticket) -> Plan:
+    def __init__(
+        self,
+        plan_verdicts: list[str] | None = None,
+        code_verdicts: list[str] | None = None,
+        decisions: list[str] | None = None,
+        audit_findings: list[Finding] | None = None,
+    ):
+        self.plan_verdicts = list(plan_verdicts or [])
+        self.code_verdicts = list(code_verdicts or [])
+        self.decisions = list(decisions or [])
+        self.audit_findings = list(audit_findings or [])
+
+    async def write_plan(self, ticket: Ticket, review: Review | None = None) -> Plan:
+        changes = [ticket.goal]
+
+        if review:
+            changes += [finding.problem for finding in review.findings]
+
         return Plan(
             ticket_id=ticket.id,
-            changes=[ticket.goal],
+            changes=changes,
             tests=ticket.criteria,
             risks=[],
         )
 
-    async def write_code(self, plan: Plan) -> Implementation:
+    async def write_code(
+        self, plan: Plan, review: Review | None = None
+    ) -> Implementation:
+        commit = f"fake-commit-{plan.ticket_id}"
+
+        if review:
+            commit = f"{review.target}-fix"
+
         return Implementation(
             ticket_id=plan.ticket_id,
-            commit=f"fake-commit-{plan.ticket_id}",
+            commit=commit,
         )
 
     async def review_plan(self, plan: Plan, target: str) -> Review:
-        return Review(
-            ticket_id=plan.ticket_id,
-            target=target,
-            verdict="agreed",
-            findings=[],
-            evidence=[],
-        )
+        return self._review(plan.ticket_id, target, self.plan_verdicts)
 
     async def review_code(self, implementation: Implementation) -> Review:
+        return self._review(
+            implementation.ticket_id, implementation.commit, self.code_verdicts
+        )
+
+    def _review(self, ticket_id: str, target: str, verdicts: list[str]) -> Review:
+        verdict = verdicts.pop(0) if verdicts else "agreed"
+
         return Review(
-            ticket_id=implementation.ticket_id,
-            target=implementation.commit,
-            verdict="agreed",
-            findings=[],
+            ticket_id=ticket_id,
+            target=target,
+            verdict=verdict,
+            findings=[] if verdict == "agreed" else [FINDING],
             evidence=[],
         )
 
@@ -65,10 +98,11 @@ class FakeAgents:
         return TicketList(items=[first, second], assumptions=[])
 
     async def resolve_dispute(self, review: Review) -> ManagerDecision:
+        decision = self.decisions.pop(0) if self.decisions else "author"
         return ManagerDecision(
             ticket_id=review.ticket_id,
-            decision="author",
-            reason="The fake manager always sides with the author",
+            decision=decision,
+            reason="Fake decision",
         )
 
     async def write_report(self, blocked_tickets: list[str]) -> Report:
@@ -100,4 +134,6 @@ class FakeAgents:
         )
 
     async def audit_project(self, commit: str) -> AuditReport:
-        return AuditReport(findings=[], evidence=[f"fake-audit-{commit}"])
+        findings = [self.audit_findings.pop(0)] if self.audit_findings else []
+
+        return AuditReport(findings=findings, evidence=[f"fake-audit-{commit}"])
