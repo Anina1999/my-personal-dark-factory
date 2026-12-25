@@ -1,6 +1,7 @@
 from factory.contracts import (
     AuditReport,
     Claim,
+    Finding,
     Implementation,
     ManagerDecision,
     Plan,
@@ -11,8 +12,23 @@ from factory.contracts import (
     TicketList,
 )
 
+FINDING = Finding(
+    severity="blocking",
+    where="app.py:3",
+    problem="The app crashes without a name",
+    reproduce="Run the app with an empty name",
+)
+
 
 class FakeAgents:
+    def __init__(
+        self,
+        plan_verdicts: list[str] | None = None,
+        code_verdicts: list[str] | None = None,
+    ):
+        self.plan_verdicts = list(plan_verdicts or [])
+        self.code_verdicts = list(code_verdicts or [])
+
     async def write_plan(self, ticket: Ticket, review: Review | None = None) -> Plan:
         changes = [ticket.goal]
 
@@ -40,17 +56,21 @@ class FakeAgents:
         )
 
     async def review_plan(self, plan: Plan, target: str) -> Review:
-        return self._review(plan.ticket_id, target)
+        return self._review(plan.ticket_id, target, self.plan_verdicts)
 
     async def review_code(self, implementation: Implementation) -> Review:
-        return self._review(implementation.ticket_id, target=implementation.commit)
+        return self._review(
+            implementation.ticket_id, implementation.commit, self.code_verdicts
+        )
 
-    def _review(self, ticket_id: str, target: str) -> Review:
+    def _review(self, ticket_id: str, target: str, verdicts: list[str]) -> Review:
+        verdict = verdicts.pop(0) if verdicts else "agreed"
+
         return Review(
             ticket_id=ticket_id,
             target=target,
-            verdict="agreed",
-            findings=[],
+            verdict=verdict,
+            findings=[] if verdict == "agreed" else [FINDING],
             evidence=[],
         )
 
