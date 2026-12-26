@@ -4,6 +4,7 @@ from factory.agents.fake import FakeAgents
 from factory.contracts import (
     AuditReport,
     Implementation,
+    ManagerDecision,
     Plan,
     ProjectProfile,
     Report,
@@ -20,6 +21,8 @@ class State(TypedDict, total=False):
     plan: Plan
     plan_review: Review | None
     plan_review_count: int
+    plan_decision: ManagerDecision | None
+    blocked: list[str]
     profile: ProjectProfile
     implementation: Implementation
     code_review: Review | None
@@ -27,6 +30,15 @@ class State(TypedDict, total=False):
     merged: list[str]
     report: Report
     repo_path: str
+
+
+FRESH_TICKET = {
+    "plan_review": None,
+    "plan_review_count": 0,
+    "plan_decision": None,
+    "code_review": None,
+    "code_review_count": 0,
+}
 
 
 class Nodes:
@@ -44,7 +56,7 @@ class Nodes:
             state["task"], profile=state.get("profile")
         )
 
-        return {"tickets": ticket_list.items, "merged": [], "current": 0}
+        return {"tickets": ticket_list.items, "merged": [], "current": 0, "blocked": []}
 
     async def write_plan(self, state: State) -> State:
         ticket = state["tickets"][state["current"]]
@@ -81,10 +93,22 @@ class Nodes:
         return {
             "merged": [*state["merged"], implementation.commit],
             "current": state["current"] + 1,
-            "plan_review": None,
-            "plan_review_count": 0,
-            "code_review": None,
-            "code_review_count": 0,
+            **FRESH_TICKET,
+        }
+
+    async def resolve_plan_dispute(self, state: State) -> State:
+        plan_review = state["plan_review"]
+        plan_decision = await self.agents.resolve_dispute(plan_review)
+
+        return {"plan_decision": plan_decision}
+
+    async def block_ticket(self, state: State) -> State:
+        ticket = state["tickets"][state["current"]]
+
+        return {
+            "blocked": [*state["blocked"], ticket.id],
+            "current": state["current"] + 1,
+            **FRESH_TICKET,
         }
 
     async def audit_project(self, state: State) -> State:
@@ -94,6 +118,7 @@ class Nodes:
         return {"audit": audit}
 
     async def write_report(self, state: State) -> State:
-        report = await self.agents.write_report(blocked_tickets=[])
+        blocked = state.get("blocked", [])
+        report = await self.agents.write_report(blocked_tickets=blocked)
 
         return {"report": report}

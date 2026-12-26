@@ -110,6 +110,7 @@ async def test_merge_adds_the_commit_to_the_merged_ones():
         "current": 1,
         "plan_review": None,
         "plan_review_count": 0,
+        "plan_decision": None,
         "code_review": None,
         "code_review_count": 0,
     }
@@ -185,3 +186,39 @@ async def test_review_code_counts_the_reviews():
     )
 
     assert update["code_review_count"] == 2
+
+
+async def test_resolve_plan_dispute_saves_the_decision():
+    nodes = Nodes(FakeAgents(decisions=["reviewer"]))
+    update = await nodes.resolve_plan_dispute({"plan_review": PLAN_REVIEW})
+
+    assert update["plan_decision"].decision == "reviewer"
+
+
+async def test_block_ticket_moves_to_the_next_one():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.block_ticket(
+        {
+            "tickets": [TICKET],
+            "current": 0,
+            "blocked": [],
+            "plan_review_count": 3,
+        }
+    )
+
+    assert update["blocked"] == ["T1"]
+    assert update["current"] == 1
+    assert update["plan_review_count"] == 0
+
+
+async def test_write_report_names_the_blocked_tickets():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_report(
+        {
+            "merged": ["74ea802"],
+            "blocked": ["T1"],
+        }
+    )
+
+    assert update["report"].status == "blocked"
+    assert update["report"].blocked_tickets == ["T1"]

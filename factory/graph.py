@@ -14,12 +14,30 @@ def after_start(state: State) -> str:
 
 
 def after_plan_review(state: State) -> str:
-    wants_changes = state["plan_review"].verdict == "changes"
+    verdict = state["plan_review"].verdict
 
-    if wants_changes and state["plan_review_count"] <= MAX_ROUNDS:
+    if verdict == "agreed":
+        return "write_code"
+
+    if state.get("plan_decision"):
+        return "block_ticket"
+
+    if verdict == "changes" and state["plan_review_count"] <= MAX_ROUNDS:
         return "write_plan"
 
-    return "write_code"
+    return "resolve_plan_dispute"
+
+
+def after_plan_dispute(state: State) -> str:
+    decision = state["plan_decision"].decision
+
+    if decision == "author":
+        return "write_code"
+
+    if decision == "reviewer":
+        return "write_plan"
+
+    return "block_ticket"
 
 
 def after_code_review(state: State) -> str:
@@ -31,7 +49,7 @@ def after_code_review(state: State) -> str:
     return "merge"
 
 
-def after_merge(state: State) -> str:
+def after_ticket(state: State) -> str:
     if state["current"] < len(state["tickets"]):
         return "write_plan"
 
@@ -49,6 +67,8 @@ def build_graph(agents: FakeAgents):
     graph.add_node("write_code", nodes.write_code)
     graph.add_node("review_code", nodes.review_code)
     graph.add_node("merge", nodes.merge)
+    graph.add_node("resolve_plan_dispute", nodes.resolve_plan_dispute)
+    graph.add_node("block_ticket", nodes.block_ticket)
     graph.add_node("audit_project", nodes.audit_project)
     graph.add_node("write_report", nodes.write_report)
 
@@ -59,13 +79,23 @@ def build_graph(agents: FakeAgents):
     graph.add_edge("create_tickets", "write_plan")
     graph.add_edge("write_plan", "review_plan")
     graph.add_conditional_edges(
-        "review_plan", after_plan_review, ["write_plan", "write_code"]
+        "review_plan",
+        after_plan_review,
+        ["write_code", "write_plan", "resolve_plan_dispute", "block_ticket"],
+    )
+    graph.add_conditional_edges(
+        "resolve_plan_dispute",
+        after_plan_dispute,
+        ["write_code", "write_plan", "block_ticket"],
     )
     graph.add_edge("write_code", "review_code")
     graph.add_conditional_edges(
         "review_code", after_code_review, ["write_code", "merge"]
     )
-    graph.add_conditional_edges("merge", after_merge, ["write_plan", "audit_project"])
+    graph.add_conditional_edges("merge", after_ticket, ["write_plan", "audit_project"])
+    graph.add_conditional_edges(
+        "block_ticket", after_ticket, ["write_plan", "audit_project"]
+    )
     graph.add_edge("audit_project", "write_report")
     graph.add_edge("write_report", END)
 

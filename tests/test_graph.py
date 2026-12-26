@@ -78,3 +78,39 @@ async def test_graph_merges_the_fixed_commit():
     result = await graph.ainvoke({"task": "Greet"})
 
     assert result["merged"] == ["fake-commit-T1-fix", "fake-commit-T2"]
+
+
+async def test_manager_sides_with_the_plan_author():
+    steps = await run_steps(FakeAgents(plan_verdicts=["changes"] * 3))
+    dispute = steps.index("resolve_plan_dispute")
+
+    assert steps[:dispute].count("review_plan") == 3
+    assert steps[dispute + 1] == "write_code"
+
+
+async def test_manager_gives_the_plan_one_last_try():
+    agents = FakeAgents(plan_verdicts=["changes"] * 3, decisions=["reviewer"])
+    steps = await run_steps(agents)
+    dispute = steps.index("resolve_plan_dispute")
+
+    assert steps[dispute + 1 : dispute + 4] == [
+        "write_plan",
+        "review_plan",
+        "write_code",
+    ]
+
+
+async def test_failed_last_try_blocks_the_ticket():
+    agents = FakeAgents(plan_verdicts=["changes"] * 4, decisions=["reviewer"])
+    steps = await run_steps(agents)
+
+    assert steps.count("resolve_plan_dispute") == 1
+    assert steps.count("block_ticket") == 1
+
+
+async def test_blocked_plan_does_not_stop_the_next_ticket():
+    agents = FakeAgents(plan_verdicts=["blocked"], decisions=["blocked"])
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["merged"] == ["fake-commit-T2"]
+    assert result["report"].blocked_tickets == ["T1"]
