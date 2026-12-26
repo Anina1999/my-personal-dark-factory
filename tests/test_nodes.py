@@ -1,5 +1,5 @@
 from factory.agents.fake import FakeAgents
-from factory.contracts import Implementation, Plan, Ticket
+from factory.contracts import Finding, Implementation, Plan, Review, Ticket
 from factory.nodes import Nodes
 
 TICKET = Ticket(
@@ -17,6 +17,21 @@ PLAN = Plan(
 )
 
 IMPLEMENTATION = Implementation(ticket_id="T1", commit="74ea802")
+
+PLAN_REVIEW = Review(
+    ticket_id="T1",
+    target="T1-plan-1",
+    verdict="changes",
+    findings=[
+        Finding(
+            severity="blocking",
+            where="changes",
+            problem="No plan for an empty name",
+            reproduce="Run the app with an empty name",
+        )
+    ],
+    evidence=[],
+)
 
 
 async def test_create_tickets_saves_the_tickets():
@@ -75,7 +90,12 @@ async def test_merge_adds_the_commit_to_the_merged_ones():
 
     update = await nodes.merge(state)
 
-    assert update == {"merged": ["c7f6f9a", "74ea802"], "current": 1}
+    assert update == {
+        "merged": ["c7f6f9a", "74ea802"],
+        "current": 1,
+        "plan_review": None,
+        "plan_review_count": 0,
+    }
     assert state["merged"] == ["c7f6f9a"]
 
 
@@ -115,3 +135,20 @@ async def test_audit_project_checks_the_last_merged_commit():
     update = await nodes.audit_project({"merged": ["c7f6f9a", "74ea802"]})
 
     assert update["audit"].evidence == ["fake-audit-74ea802"]
+
+
+async def test_write_plan_gets_the_review():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_plan(
+        {"tickets": [TICKET], "current": 0, "plan_review": PLAN_REVIEW}
+    )
+
+    assert update["plan"].changes == ["Greet the user", "No plan for an empty name"]
+
+
+async def test_review_plan_counts_the_review():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.review_plan({"plan": PLAN, "plan_review_count": 1})
+
+    assert update["plan_review"].target == "T1-plan-2"
+    assert update["plan_review_count"] == 2

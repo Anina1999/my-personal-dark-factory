@@ -4,12 +4,20 @@ from factory.graph import build_graph
 TICKET_STEPS = ["write_plan", "review_plan", "write_code", "review_code", "merge"]
 
 
-async def test_graph_repeats_the_steps_from_every_ticket():
-    graph = build_graph(FakeAgents())
+async def run_steps(agents, **extra):
+    graph = build_graph(agents)
     steps = []
 
-    async for update in graph.astream({"task": "Greet"}, stream_mode="updates"):
+    async for update in graph.astream(
+        {"task": "Greet", **extra}, stream_mode="updates"
+    ):
         steps += update
+
+    return steps
+
+
+async def test_graph_repeats_the_steps_from_every_ticket():
+    steps = await run_steps(FakeAgents())
 
     assert steps == [
         "create_tickets",
@@ -29,11 +37,28 @@ async def test_graph_merges_every_ticket_and_reports_done():
 
 
 async def test_graph_analyzes_an_existing_project_first():
-    graph = build_graph(FakeAgents())
-    task = {"task": "Greet", "repo_path": "./my-project"}
-    steps = []
-
-    async for update in graph.astream(task, stream_mode="updates"):
-        steps += update
+    steps = await run_steps(FakeAgents(), repo_path="./my-project")
 
     assert steps[:2] == ["analyze_project", "create_tickets"]
+
+
+async def test_graph_returns_the_plan_for_changes():
+    steps = await run_steps(FakeAgents(plan_verdicts=["changes"]))
+
+    assert steps[:6] == [
+        "create_tickets",
+        "write_plan",
+        "review_plan",
+        "write_plan",
+        "review_plan",
+        "write_code",
+    ]
+
+
+async def test_graph_returns_the_plan_at_most_twice():
+    steps = await run_steps(FakeAgents(plan_verdicts=["changes", "changes", "changes"]))
+
+    first_ticket = steps[: steps.index("merge")]
+
+    assert first_ticket.count("write_plan") == 3
+    assert first_ticket.count("review_plan") == 3

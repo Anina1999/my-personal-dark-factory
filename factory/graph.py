@@ -3,12 +3,23 @@ from langgraph.graph import END, START, StateGraph
 from factory.agents.fake import FakeAgents
 from factory.nodes import Nodes, State
 
+MAX_ROUNDS = 2
+
 
 def after_start(state: State) -> str:
     if state.get("repo_path"):
         return "analyze_project"
 
     return "create_tickets"
+
+
+def after_plan_review(state: State) -> str:
+    wants_changes = state["plan_review"].verdict == "changes"
+
+    if wants_changes and state["plan_review_count"] <= MAX_ROUNDS:
+        return "write_plan"
+
+    return "write_code"
 
 
 def after_merge(state: State) -> str:
@@ -38,7 +49,9 @@ def build_graph(agents: FakeAgents):
     graph.add_edge("analyze_project", "create_tickets")
     graph.add_edge("create_tickets", "write_plan")
     graph.add_edge("write_plan", "review_plan")
-    graph.add_edge("review_plan", "write_code")
+    graph.add_conditional_edges(
+        "review_plan", after_plan_review, ["write_plan", "write_code"]
+    )
     graph.add_edge("write_code", "review_code")
     graph.add_edge("review_code", "merge")
     graph.add_conditional_edges("merge", after_merge, ["write_plan", "audit_project"])

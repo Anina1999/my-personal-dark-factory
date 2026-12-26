@@ -18,7 +18,8 @@ class State(TypedDict, total=False):
     tickets: list[Ticket]
     current: int
     plan: Plan
-    plan_review: Review
+    plan_review: Review | None
+    plan_review_count: int
     profile: ProjectProfile
     implementation: Implementation
     code_review: Review
@@ -46,15 +47,18 @@ class Nodes:
 
     async def write_plan(self, state: State) -> State:
         ticket = state["tickets"][state["current"]]
-        plan = await self.agents.write_plan(ticket)
+        review = state.get("plan_review")
+        plan = await self.agents.write_plan(ticket, review=review)
 
         return {"plan": plan}
 
     async def review_plan(self, state: State) -> State:
         plan = state["plan"]
-        review = await self.agents.review_plan(plan, target=f"{plan.ticket_id}-plan-1")
+        count = state.get("plan_review_count", 0) + 1
+        target = f"{plan.ticket_id}-plan-{count}"
+        review = await self.agents.review_plan(plan, target=target)
 
-        return {"plan_review": review}
+        return {"plan_review": review, "plan_review_count": count}
 
     async def write_code(self, state: State) -> State:
         plan = state["plan"]
@@ -74,6 +78,8 @@ class Nodes:
         return {
             "merged": [*state["merged"], implementation.commit],
             "current": state["current"] + 1,
+            "plan_review": None,
+            "plan_review_count": 0,
         }
 
     async def audit_project(self, state: State) -> State:
