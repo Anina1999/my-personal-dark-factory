@@ -114,3 +114,26 @@ async def test_blocked_plan_does_not_stop_the_next_ticket():
 
     assert result["merged"] == ["fake-commit-T2"]
     assert result["report"].blocked_tickets == ["T1"]
+
+
+async def test_manager_sides_with_the_code_author():
+    steps = await run_steps(FakeAgents(code_verdicts=["changes"] * 3))
+    dispute = steps.index("resolve_code_dispute")
+
+    assert steps[:dispute].count("review_code") == 3
+    assert steps[dispute + 1] == "merge"
+
+
+async def test_failed_last_try_blocks_the_code():
+    agents = FakeAgents(code_verdicts=["changes"] * 4, decisions=["reviewer"])
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["merged"] == ["fake-commit-T2"]
+    assert result["report"].blocked_tickets == ["T1"]
+
+
+async def test_plan_dispute_does_not_count_for_the_code():
+    agents = FakeAgents(plan_verdicts=["blocked"], code_verdicts=["changes"])
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["merged"] == ["fake-commit-T1-fix", "fake-commit-T2"]

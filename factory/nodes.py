@@ -27,6 +27,7 @@ class State(TypedDict, total=False):
     implementation: Implementation
     code_review: Review | None
     code_review_count: int
+    code_decision: ManagerDecision | None
     merged: list[str]
     report: Report
     repo_path: str
@@ -38,6 +39,7 @@ FRESH_TICKET = {
     "plan_decision": None,
     "code_review": None,
     "code_review_count": 0,
+    "code_decision": None,
 }
 
 
@@ -101,6 +103,12 @@ class Nodes:
         plan_decision = await self.agents.resolve_dispute(plan_review)
 
         return {"plan_decision": plan_decision}
+
+    async def resolve_code_dispute(self, state: State) -> State:
+        code_review = state["code_review"]
+        code_decision = await self.agents.resolve_dispute(code_review)
+
+        return {"code_decision": code_decision}
 
     async def block_ticket(self, state: State) -> State:
         ticket = state["tickets"][state["current"]]

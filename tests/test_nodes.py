@@ -113,6 +113,7 @@ async def test_merge_adds_the_commit_to_the_merged_ones():
         "plan_decision": None,
         "code_review": None,
         "code_review_count": 0,
+        "code_decision": None,
     }
     assert state["merged"] == ["c7f6f9a"]
 
@@ -222,3 +223,10 @@ async def test_write_report_names_the_blocked_tickets():
 
     assert update["report"].status == "blocked"
     assert update["report"].blocked_tickets == ["T1"]
+
+
+async def test_resolve_code_dispute_saves_the_decision():
+    nodes = Nodes(FakeAgents(decisions=["reviewer"]))
+    update = await nodes.resolve_code_dispute({"code_review": CODE_REVIEW})
+
+    assert update["code_decision"].decision == "reviewer"
