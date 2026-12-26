@@ -62,3 +62,19 @@ async def test_graph_returns_the_plan_at_most_twice():
 
     assert first_ticket.count("write_plan") == 3
     assert first_ticket.count("review_plan") == 3
+
+
+async def test_graph_returns_the_code_at_most_twice():
+    steps = await run_steps(FakeAgents(code_verdicts=["changes", "changes", "changes"]))
+    first_ticket = steps[: steps.index("merge")]
+
+    assert first_ticket.count("write_plan") == 1
+    assert first_ticket.count("write_code") == 3
+    assert first_ticket.count("review_code") == 3
+
+
+async def test_graph_merges_the_fixed_commit():
+    graph = build_graph(FakeAgents(code_verdicts=["changes"]))
+    result = await graph.ainvoke({"task": "Greet"})
+
+    assert result["merged"] == ["fake-commit-T1-fix", "fake-commit-T2"]

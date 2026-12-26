@@ -22,6 +22,15 @@ def after_plan_review(state: State) -> str:
     return "write_code"
 
 
+def after_code_review(state: State) -> str:
+    wants_changes = state["code_review"].verdict == "changes"
+
+    if wants_changes and state["code_review_count"] <= MAX_ROUNDS:
+        return "write_code"
+
+    return "merge"
+
+
 def after_merge(state: State) -> str:
     if state["current"] < len(state["tickets"]):
         return "write_plan"
@@ -53,7 +62,9 @@ def build_graph(agents: FakeAgents):
         "review_plan", after_plan_review, ["write_plan", "write_code"]
     )
     graph.add_edge("write_code", "review_code")
-    graph.add_edge("review_code", "merge")
+    graph.add_conditional_edges(
+        "review_code", after_code_review, ["write_code", "merge"]
+    )
     graph.add_conditional_edges("merge", after_merge, ["write_plan", "audit_project"])
     graph.add_edge("audit_project", "write_report")
     graph.add_edge("write_report", END)

@@ -22,7 +22,8 @@ class State(TypedDict, total=False):
     plan_review_count: int
     profile: ProjectProfile
     implementation: Implementation
-    code_review: Review
+    code_review: Review | None
+    code_review_count: int
     merged: list[str]
     report: Report
     repo_path: str
@@ -62,15 +63,17 @@ class Nodes:
 
     async def write_code(self, state: State) -> State:
         plan = state["plan"]
-        implementation = await self.agents.write_code(plan)
+        review = state.get("code_review")
+        implementation = await self.agents.write_code(plan, review=review)
 
         return {"implementation": implementation}
 
     async def review_code(self, state: State) -> State:
+        count = state.get("code_review_count", 0) + 1
         implementation = state["implementation"]
         review = await self.agents.review_code(implementation)
 
-        return {"code_review": review}
+        return {"code_review": review, "code_review_count": count}
 
     async def merge(self, state: State) -> State:
         implementation = state["implementation"]
@@ -80,6 +83,8 @@ class Nodes:
             "current": state["current"] + 1,
             "plan_review": None,
             "plan_review_count": 0,
+            "code_review": None,
+            "code_review_count": 0,
         }
 
     async def audit_project(self, state: State) -> State:

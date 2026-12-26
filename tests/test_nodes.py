@@ -33,6 +33,21 @@ PLAN_REVIEW = Review(
     evidence=[],
 )
 
+CODE_REVIEW = Review(
+    ticket_id="T1",
+    target="74ea802",
+    verdict="changes",
+    findings=[
+        Finding(
+            severity="blocking",
+            where="app.py:3",
+            problem="The app crashes without a name",
+            reproduce="Run the app with an empty name",
+        )
+    ],
+    evidence=[],
+)
+
 
 async def test_create_tickets_saves_the_tickets():
     nodes = Nodes(FakeAgents())
@@ -95,6 +110,8 @@ async def test_merge_adds_the_commit_to_the_merged_ones():
         "current": 1,
         "plan_review": None,
         "plan_review_count": 0,
+        "code_review": None,
+        "code_review_count": 0,
     }
     assert state["merged"] == ["c7f6f9a"]
 
@@ -152,3 +169,19 @@ async def test_review_plan_counts_the_review():
 
     assert update["plan_review"].target == "T1-plan-2"
     assert update["plan_review_count"] == 2
+
+
+async def test_write_code_gets_the_review():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_code({"plan": PLAN, "code_review": CODE_REVIEW})
+
+    assert update["implementation"].commit == "74ea802-fix"
+
+
+async def test_review_code_counts_the_reviews():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.review_code(
+        {"implementation": IMPLEMENTATION, "code_review_count": 1}
+    )
+
+    assert update["code_review_count"] == 2
