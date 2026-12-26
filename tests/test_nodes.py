@@ -1,5 +1,14 @@
+import pytest
+
 from factory.agents.fake import FakeAgents
-from factory.contracts import Finding, Implementation, Plan, Review, Ticket
+from factory.contracts import (
+    Finding,
+    Implementation,
+    ManagerDecision,
+    Plan,
+    Review,
+    Ticket,
+)
 from factory.nodes import Nodes
 
 TICKET = Ticket(
@@ -45,6 +54,15 @@ CODE_REVIEW = Review(
             reproduce="Run the app with an empty name",
         )
     ],
+    evidence=[],
+)
+
+
+AGREED_REVIEW = Review(
+    ticket_id="T1",
+    target="74ea802",
+    verdict="agreed",
+    findings=[],
     evidence=[],
 )
 
@@ -101,7 +119,12 @@ async def test_review_code_checks_the_same_commit():
 async def test_merge_adds_the_commit_to_the_merged_ones():
     nodes = Nodes(FakeAgents())
 
-    state = {"implementation": IMPLEMENTATION, "merged": ["c7f6f9a"], "current": 0}
+    state = {
+        "implementation": IMPLEMENTATION,
+        "code_review": AGREED_REVIEW,
+        "merged": ["c7f6f9a"],
+        "current": 0,
+    }
 
     update = await nodes.merge(state)
 
@@ -230,3 +253,49 @@ async def test_resolve_code_dispute_saves_the_decision():
     update = await nodes.resolve_code_dispute({"code_review": CODE_REVIEW})
 
     assert update["code_decision"].decision == "reviewer"
+
+
+async def test_merge_rejects_a_review_for_another_commit():
+    nodes = Nodes(FakeAgents())
+    newer = Implementation(ticket_id="T1", commit="74ea802-fix")
+
+    with pytest.raises(ValueError, match="another commit"):
+        await nodes.merge(
+            {
+                "implementation": newer,
+                "code_review": AGREED_REVIEW,
+                "merged": [],
+                "current": 0,
+            }
+        )
+
+
+async def test_merge_rejects_code_without_approval():
+    nodes = Nodes(FakeAgents())
+
+    with pytest.raises(ValueError, match="not approved"):
+        await nodes.merge(
+            {
+                "implementation": IMPLEMENTATION,
+                "code_review": CODE_REVIEW,
+                "merged": [],
+                "current": 0,
+            }
+        )
+
+
+async def test_merge_accepts_the_manager_decision_for_the_author():
+    nodes = Nodes(FakeAgents())
+    decision = ManagerDecision(ticket_id="T1", decision="author", reason="Works")
+
+    update = await nodes.merge(
+        {
+            "implementation": IMPLEMENTATION,
+            "code_review": CODE_REVIEW,
+            "code_decision": decision,
+            "merged": [],
+            "current": 0,
+        }
+    )
+
+    assert update["merged"] == ["74ea802"]

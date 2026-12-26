@@ -91,6 +91,16 @@ class Nodes:
 
     async def merge(self, state: State) -> State:
         implementation = state["implementation"]
+        review = state["code_review"]
+        decision = state.get("code_decision")
+
+        if review.target != implementation.commit:
+            raise ValueError("the review is for another commit")
+
+        manager_approved = decision and decision.decision == "author"
+
+        if review.verdict != "agreed" and not manager_approved:
+            raise ValueError("the code is not approved")
 
         return {
             "merged": [*state["merged"], implementation.commit],
