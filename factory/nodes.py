@@ -12,11 +12,13 @@ from factory.contracts import (
     Report,
     Review,
     Ticket,
+    TicketList,
 )
 
 
 class State(TypedDict, total=False):
     audit: AuditReport
+    audit_count: int
     task: str
     tickets: list[Ticket]
     current: int
@@ -122,6 +124,16 @@ class Nodes:
 
         return {"code_review": review, "code_review_count": count}
 
+    async def create_fix_tickets(self, state: State) -> State:
+        fixes = await self.agents.create_tickets(
+            state["task"], profile=state.get("profile"), audit=state["audit"]
+        )
+        all_tickets = TicketList(
+            items=[*state["tickets"], *fixes.items], assumptions=[]
+        )
+
+        return {"tickets": all_tickets.items}
+
     async def merge(self, state: State) -> State:
         implementation = state["implementation"]
         review = state["code_review"]
@@ -171,9 +183,10 @@ class Nodes:
 
     async def audit_project(self, state: State) -> State:
         commit = state["merged"][-1]
+        count = state.get("audit_count", 0) + 1
         audit = await self.agents.audit_project(commit)
 
-        return {"audit": audit}
+        return {"audit": audit, "audit_count": count}
 
     async def write_report(self, state: State) -> State:
         blocked = state.get("blocked", [])

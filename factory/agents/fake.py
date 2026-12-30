@@ -83,8 +83,21 @@ class FakeAgents:
         )
 
     async def create_tickets(
-        self, task: str, profile: ProjectProfile | None
+        self,
+        task: str,
+        profile: ProjectProfile | None,
+        audit: AuditReport | None = None,
     ) -> TicketList:
+
+        if audit:
+            fix = Ticket(
+                id="F1",
+                goal=audit.findings[0].problem,
+                criteria=[audit.findings[0].reproduce],
+                depends_on=[],
+            )
+
+            return TicketList(items=[fix], assumptions=[])
 
         if self.tickets:
             return TicketList(items=self.tickets, assumptions=[])

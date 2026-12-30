@@ -4,6 +4,7 @@ from factory.agents.fake import FakeAgents
 from factory.nodes import Nodes, State
 
 MAX_ROUNDS = 2
+MAX_AUDIT_ROUNDS = 1
 
 
 def after_start(state: State) -> str:
@@ -83,6 +84,17 @@ def after_ticket(state: State) -> str:
     return "write_report"
 
 
+def after_audit(state: State) -> str:
+    has_blocking = any(
+        finding.severity == "blocking" for finding in state["audit"].findings
+    )
+
+    if has_blocking and state["audit_count"] <= MAX_AUDIT_ROUNDS:
+        return "create_fix_tickets"
+
+    return "write_report"
+
+
 def build_graph(agents: FakeAgents):
     nodes = Nodes(agents)
     graph = StateGraph(State)
@@ -98,6 +110,7 @@ def build_graph(agents: FakeAgents):
     graph.add_node("resolve_code_dispute", nodes.resolve_code_dispute)
     graph.add_node("block_ticket", nodes.block_ticket)
     graph.add_node("audit_project", nodes.audit_project)
+    graph.add_node("create_fix_tickets", nodes.create_fix_tickets)
     graph.add_node("write_report", nodes.write_report)
 
     graph.add_conditional_edges(
@@ -135,7 +148,10 @@ def build_graph(agents: FakeAgents):
         after_ticket,
         ["write_plan", "block_ticket", "audit_project", "write_report"],
     )
-    graph.add_edge("audit_project", "write_report")
+    graph.add_conditional_edges(
+        "audit_project", after_audit, ["create_fix_tickets", "write_report"]
+    )
+    graph.add_edge("create_fix_tickets", "write_plan")
     graph.add_edge("write_report", END)
 
     return graph.compile()

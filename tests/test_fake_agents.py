@@ -1,5 +1,6 @@
 from factory.agents.fake import FakeAgents
 from factory.contracts import (
+    AuditReport,
     BlockedTicket,
     Finding,
     Implementation,
@@ -182,3 +183,12 @@ async def test_create_tickets_returns_the_scripted_tickets():
     ticket_list = await agents.create_tickets("Build a greeter", profile=None)
 
     assert ticket_list.items == [TICKET]
+
+
+async def test_create_tickets_makes_a_fix_ticket_for_the_audit():
+    agents = FakeAgents()
+    audit = AuditReport(findings=REVIEW.findings, evidence=[])
+    ticket_list = await agents.create_tickets("Greet", profile=None, audit=audit)
+
+    assert [ticket.id for ticket in ticket_list.items] == ["F1"]
+    assert ticket_list.items[0].goal == "The app crashes without a name"

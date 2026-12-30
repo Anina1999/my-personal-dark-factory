@@ -1,4 +1,4 @@
-from factory.agents.fake import FakeAgents
+from factory.agents.fake import FINDING, FakeAgents
 from factory.contracts import Ticket
 from factory.graph import build_graph
 
@@ -192,3 +192,25 @@ async def test_report_shows_the_rejected_reviews():
         "T1-plan-3",
         "fake-commit-T1-fix-fix",
     ]
+
+
+async def test_audit_returns_the_work_once():
+    agents = FakeAgents(audit_findings=[FINDING])
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["merged"] == ["fake-commit-T1", "fake-commit-T2", "fake-commit-F1"]
+    assert result["audit_count"] == 2
+
+
+async def test_second_audit_never_returns_the_work():
+    steps = await run_steps(FakeAgents(audit_findings=[FINDING, FINDING]))
+
+    assert steps.count("create_fix_tickets") == 1
+    assert steps[-2:] == ["audit_project", "write_report"]
+
+
+async def test_minor_audit_finding_does_not_return_the_work():
+    minor = FINDING.model_copy(update={"severity": "minor"})
+    steps = await run_steps(FakeAgents(audit_findings=[minor]))
+
+    assert "create_fix_tickets" not in steps

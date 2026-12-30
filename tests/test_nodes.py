@@ -2,6 +2,7 @@ import pytest
 
 from factory.agents.fake import FakeAgents
 from factory.contracts import (
+    AuditReport,
     BlockedTicket,
     Finding,
     Implementation,
@@ -325,3 +326,32 @@ async def test_manager_decision_for_the_reviewer_rejects_nothing():
     )
 
     assert update["rejected"] == []
+
+
+AUDIT = AuditReport(findings=CODE_REVIEW.findings, evidence=[])
+
+
+async def test_audit_project_counts_the_audits():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.audit_project({"merged": ["74ea802"], "audit_count": 1})
+
+    assert update["audit_count"] == 2
+
+
+async def test_create_fix_tickets_adds_them_after_the_old_ones():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.create_fix_tickets(
+        {"task": "Greet", "tickets": [TICKET], "audit": AUDIT}
+    )
+
+    assert [ticket.id for ticket in update["tickets"]] == ["T1", "F1"]
+
+
+async def test_create_fix_tickets_rejects_a_repeated_id():
+    nodes = Nodes(FakeAgents())
+    old = Ticket(id="F1", goal="Greet", criteria=["OK"], depends_on=[])
+
+    with pytest.raises(ValueError, match="F1 is repeated"):
+        await nodes.create_fix_tickets(
+            {"task": "Greet", "tickets": [old], "audit": AUDIT}
+        )
