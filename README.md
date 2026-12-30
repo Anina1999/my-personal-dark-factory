@@ -19,16 +19,35 @@ graph TD
     analyze_project --> create_tickets
     create_tickets --> write_plan
     write_plan --> review_plan
-    review_plan --> write_code
+    review_plan -.->|agreed| write_code
+    review_plan -.->|changes| write_plan
+    review_plan -.->|no agreement| resolve_plan_dispute
+    review_plan -.->|last try failed| block_ticket
+    resolve_plan_dispute -.->|author is right| write_code
+    resolve_plan_dispute -.->|reviewer is right| write_plan
+    resolve_plan_dispute -.->|cannot continue| block_ticket
     write_code --> review_code
-    review_code --> merge
+    review_code -.->|agreed| merge
+    review_code -.->|changes| write_code
+    review_code -.->|no agreement| resolve_code_dispute
+    review_code -.->|last try failed| block_ticket
+    resolve_code_dispute -.->|author is right| merge
+    resolve_code_dispute -.->|reviewer is right| write_code
+    resolve_code_dispute -.->|cannot continue| block_ticket
     merge -.->|next ticket| write_plan
-    merge -.->|all tickets done| audit_project
-    audit_project --> write_report
+    merge -.->|next ticket needs a blocked one| block_ticket
+    merge -.->|no tickets left| audit_project
+    block_ticket -.->|next ticket| write_plan
+    block_ticket -.->|next ticket needs it| block_ticket
+    block_ticket -.->|no tickets left| audit_project
+    block_ticket -.->|nothing merged| write_report
+    audit_project -.->|blocking problem, first time| create_fix_tickets
+    audit_project -.->|clean or second audit| write_report
+    create_fix_tickets --> write_plan
     write_report --> END([Done or blocked])
 ```
 
-All agents are still fake. Review rounds, limits and resume come next.
+All agents are still fake. Timeouts, retries, a budget and resume come next.
 
 ## Why I am building this
 
