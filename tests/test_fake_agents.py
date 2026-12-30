@@ -168,3 +168,10 @@ async def test_audit_project_reports_each_scripted_finding_once():
 
     assert first.findings == [finding]
     assert second.findings == []
+
+
+async def test_create_tickets_returns_the_scripted_tickets():
+    agents = FakeAgents(tickets=[TICKET])
+    ticket_list = await agents.create_tickets("Build a greeter", profile=None)
+
+    assert ticket_list.items == [TICKET]

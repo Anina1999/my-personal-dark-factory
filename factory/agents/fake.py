@@ -27,11 +27,13 @@ class FakeAgents:
         code_verdicts: list[str] | None = None,
         decisions: list[str] | None = None,
         audit_findings: list[Finding] | None = None,
+        tickets: list[Ticket] | None = None,
     ):
         self.plan_verdicts = list(plan_verdicts or [])
         self.code_verdicts = list(code_verdicts or [])
         self.decisions = list(decisions or [])
         self.audit_findings = list(audit_findings or [])
+        self.tickets = list(tickets or [])
 
     async def write_plan(self, ticket: Ticket, review: Review | None = None) -> Plan:
         changes = [ticket.goal]
@@ -81,6 +83,10 @@ class FakeAgents:
     async def create_tickets(
         self, task: str, profile: ProjectProfile | None
     ) -> TicketList:
+
+        if self.tickets:
+            return TicketList(items=self.tickets, assumptions=[])
+
         first = Ticket(
             id="T1",
             goal=task,

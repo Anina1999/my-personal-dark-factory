@@ -127,7 +127,8 @@ def test_ticket_requires_criteria():
 
 
 def test_tickets_contains_ticket_objects():
-    ticket_list = TicketList(items=[VALID_TICKET], assumptions=[])
+    first_ticket = {**VALID_TICKET, "depends_on": []}
+    ticket_list = TicketList(items=[first_ticket], assumptions=[])
 
     assert ticket_list.items[0].id == "T2"
 
@@ -239,3 +240,27 @@ def test_report_accepts_blocked_without_blocked_tickets():
 def test_finding_rejects_empty_reproduce():
     with pytest.raises(ValidationError, match="at least 1 character"):
         Finding(**{**VALID_FINDING, "reproduce": ""})
+
+
+def test_ticket_list_accepts_a_dependency_on_an_earlier_ticket():
+    first = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=[])
+    second = Ticket(id="T2", goal="README", criteria=["OK"], depends_on=["T1"])
+
+    ticket_list = TicketList(items=[first, second], assumptions=[])
+
+    assert len(ticket_list.items) == 2
+
+
+def test_ticket_list_rejects_a_dependancy_on_a_later_ticket():
+    first = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=["T2"])
+    second = Ticket(id="T2", goal="README", criteria=["OK"], depends_on=[])
+
+    with pytest.raises(ValidationError, match="T1 depends on T2"):
+        TicketList(items=[first, second], assumptions=[])
+
+
+def test_ticket_list_rejects_a_repeated_id():
+    ticket = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=[])
+
+    with pytest.raises(ValidationError, match="T1 is repeated"):
+        TicketList(items=[ticket, ticket], assumptions=[])

@@ -54,6 +54,24 @@ class TicketList(Contract):
     items: list[Ticket] = Field(min_length=1)
     assumptions: list[str]
 
+    @model_validator(mode="after")
+    def check_order(self):
+        earlier = []
+
+        for ticket in self.items:
+            if ticket.id in earlier:
+                raise ValueError(f"{ticket.id} is repeated")
+
+            for needed in ticket.depends_on:
+                if needed not in earlier:
+                    raise ValueError(
+                        f"{ticket.id} depends on {needed}, which is not before it"
+                    )
+
+            earlier.append(ticket.id)
+
+        return self
+
 
 class ManagerDecision(Contract):
     ticket_id: str
