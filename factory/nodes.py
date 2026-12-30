@@ -192,7 +192,9 @@ class Nodes:
         blocked = state.get("blocked", [])
         rejected = state.get("rejected", [])
         report = await self.agents.write_report(
-            blocked_tickets=blocked, rejected_reviews=rejected
+            blocked_tickets=blocked,
+            rejected_reviews=rejected,
+            audit=state.get("audit"),
         )
 
         return {"report": report}

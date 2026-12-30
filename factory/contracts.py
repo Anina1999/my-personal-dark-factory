@@ -118,11 +118,15 @@ class Report(Contract):
     summary: str
     blocked_tickets: list[BlockedTicket]
     rejected_reviews: list[RejectedReview]
+    open_findings: list[Finding]
     suggestions: list[str]
 
     @model_validator(mode="after")
     def check_status(self):
         if self.status == "done" and self.blocked_tickets:
             raise ValueError("done report has blocked tickets")
+
+        if self.status == "done" and self.open_findings:
+            raise ValueError("done report has open findings")
 
         return self

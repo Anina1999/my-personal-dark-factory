@@ -214,3 +214,20 @@ async def test_minor_audit_finding_does_not_return_the_work():
     steps = await run_steps(FakeAgents(audit_findings=[minor]))
 
     assert "create_fix_tickets" not in steps
+
+
+async def test_report_is_blocked_when_the_second_audit_finds_a_problem():
+    agents = FakeAgents(audit_findings=[FINDING, FINDING])
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["report"].status == "blocked"
+    assert result["report"].open_findings == [FINDING]
+
+
+async def test_minor_audit_finding_becomes_a_suggestion():
+    minor = FINDING.model_copy(update={"severity": "minor"})
+    agents = FakeAgents(audit_findings=[minor])
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["report"].status == "done"
+    assert result["report"].suggestions == ["The app crashes without a name"]

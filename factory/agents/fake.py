@@ -130,13 +130,19 @@ class FakeAgents:
         self,
         blocked_tickets: list[BlockedTicket],
         rejected_reviews: list[RejectedReview] | None = None,
+        audit: AuditReport | None = None,
     ) -> Report:
+        findings = audit.findings if audit else []
+        blocking = [item for item in findings if item.severity == "blocking"]
+        minor = [item.problem for item in findings if item.severity == "minor"]
+
         return Report(
-            status="blocked" if blocked_tickets else "done",
+            status="blocked" if blocked_tickets or blocking else "done",
             summary="Fake run finished",
             blocked_tickets=blocked_tickets,
             rejected_reviews=rejected_reviews or [],
-            suggestions=[],
+            open_findings=blocking,
+            suggestions=minor,
         )
 
     async def analyze_project(self, repo_path: str) -> ProjectProfile:

@@ -204,6 +204,7 @@ VALID_REPORT = {
     "summary": "All 3 tickets are merged",
     "blocked_tickets": [],
     "rejected_reviews": [],
+    "open_findings": [],
     "suggestions": ["Add a password reset page"],
 }
 
@@ -274,3 +275,8 @@ def test_ticket_list_rejects_a_repeated_id():
 def test_blocked_ticket_requires_a_reason():
     with pytest.raises(ValidationError, match="at least 1 character"):
         BlockedTicket(ticket_id="T2", reason="")
+
+
+def test_report_rejects_done_with_open_findings():
+    with pytest.raises(ValidationError, match="open findings"):
+        Report(**{**VALID_REPORT, "open_findings": [VALID_FINDING]})
