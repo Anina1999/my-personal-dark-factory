@@ -69,9 +69,17 @@ def after_code_dispute(state: State) -> str:
 
 def after_ticket(state: State) -> str:
     if state["current"] < len(state["tickets"]):
+        ticket = state["tickets"][state["current"]]
+
+        if any(needed in state["blocked"] for needed in ticket.depends_on):
+            return "block_ticket"
+
         return "write_plan"
 
-    return "audit_project"
+    if state["merged"]:
+        return "audit_project"
+
+    return "write_report"
 
 
 def build_graph(agents: FakeAgents):
@@ -118,9 +126,13 @@ def build_graph(agents: FakeAgents):
         after_code_dispute,
         ["merge", "write_code", "block_ticket"],
     )
-    graph.add_conditional_edges("merge", after_ticket, ["write_plan", "audit_project"])
     graph.add_conditional_edges(
-        "block_ticket", after_ticket, ["write_plan", "audit_project"]
+        "merge", after_ticket, ["write_plan", "block_ticket", "audit_project"]
+    )
+    graph.add_conditional_edges(
+        "block_ticket",
+        after_ticket,
+        ["write_plan", "block_ticket", "audit_project", "write_report"],
     )
     graph.add_edge("audit_project", "write_report")
     graph.add_edge("write_report", END)

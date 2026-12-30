@@ -251,7 +251,7 @@ def test_ticket_list_accepts_a_dependency_on_an_earlier_ticket():
     assert len(ticket_list.items) == 2
 
 
-def test_ticket_list_rejects_a_dependancy_on_a_later_ticket():
+def test_ticket_list_rejects_a_dependency_on_a_later_ticket():
     first = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=["T2"])
     second = Ticket(id="T2", goal="README", criteria=["OK"], depends_on=[])
 

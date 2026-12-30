@@ -1,7 +1,13 @@
 from factory.agents.fake import FakeAgents
+from factory.contracts import Ticket
 from factory.graph import build_graph
 
 TICKET_STEPS = ["write_plan", "review_plan", "write_code", "review_code", "merge"]
+
+INDEPENDENT_TICKETS = [
+    Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=[]),
+    Ticket(id="T2", goal="Write the README", criteria=["OK"], depends_on=[]),
+]
 
 
 async def run_steps(agents, **extra):
@@ -101,7 +107,11 @@ async def test_manager_gives_the_plan_one_last_try():
 
 
 async def test_failed_last_try_blocks_the_ticket():
-    agents = FakeAgents(plan_verdicts=["changes"] * 4, decisions=["reviewer"])
+    agents = FakeAgents(
+        plan_verdicts=["changes"] * 4,
+        decisions=["reviewer"],
+        tickets=INDEPENDENT_TICKETS,
+    )
     steps = await run_steps(agents)
 
     assert steps.count("resolve_plan_dispute") == 1
@@ -109,7 +119,11 @@ async def test_failed_last_try_blocks_the_ticket():
 
 
 async def test_blocked_plan_does_not_stop_the_next_ticket():
-    agents = FakeAgents(plan_verdicts=["blocked"], decisions=["blocked"])
+    agents = FakeAgents(
+        plan_verdicts=["blocked"],
+        decisions=["blocked"],
+        tickets=INDEPENDENT_TICKETS,
+    )
     result = await build_graph(agents).ainvoke({"task": "Greet"})
 
     assert result["merged"] == ["fake-commit-T2"]
@@ -125,7 +139,11 @@ async def test_manager_sides_with_the_code_author():
 
 
 async def test_failed_last_try_blocks_the_code():
-    agents = FakeAgents(code_verdicts=["changes"] * 4, decisions=["reviewer"])
+    agents = FakeAgents(
+        code_verdicts=["changes"] * 4,
+        decisions=["reviewer"],
+        tickets=INDEPENDENT_TICKETS,
+    )
     result = await build_graph(agents).ainvoke({"task": "Greet"})
 
     assert result["merged"] == ["fake-commit-T2"]
@@ -137,3 +155,18 @@ async def test_plan_dispute_does_not_count_for_the_code():
     result = await build_graph(agents).ainvoke({"task": "Greet"})
 
     assert result["merged"] == ["fake-commit-T1-fix", "fake-commit-T2"]
+
+
+async def test_blocked_ticket_blocks_the_ones_that_need_it():
+    agents = FakeAgents(plan_verdicts=["blocked"], decisions=["blocked"])
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["merged"] == []
+    assert result["report"].blocked_tickets == ["T1", "T2"]
+
+
+async def test_nothing_merged_skips_the_audit():
+    agents = FakeAgents(plan_verdicts=["blocked"], decisions=["blocked"])
+    steps = await run_steps(agents)
+
+    assert steps[-3:] == ["block_ticket", "block_ticket", "write_report"]
