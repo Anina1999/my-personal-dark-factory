@@ -2,6 +2,7 @@ import pytest
 
 from factory.agents.fake import FakeAgents
 from factory.contracts import (
+    BlockedTicket,
     Finding,
     Implementation,
     ManagerDecision,
@@ -221,31 +222,35 @@ async def test_resolve_plan_dispute_saves_the_decision():
 
 async def test_block_ticket_moves_to_the_next_one():
     nodes = Nodes(FakeAgents())
+    decision = ManagerDecision(ticket_id="T1", decision="blocked", reason="No API key")
+
     update = await nodes.block_ticket(
         {
             "tickets": [TICKET],
             "current": 0,
             "blocked": [],
             "plan_review_count": 3,
+            "plan_decision": decision,
         }
     )
 
-    assert update["blocked"] == ["T1"]
+    assert update["blocked"] == [BlockedTicket(ticket_id="T1", reason="No API key")]
     assert update["current"] == 1
     assert update["plan_review_count"] == 0
 
 
 async def test_write_report_names_the_blocked_tickets():
     nodes = Nodes(FakeAgents())
+    blocked = BlockedTicket(ticket_id="T1", reason="No API key")
     update = await nodes.write_report(
         {
             "merged": ["74ea802"],
-            "blocked": ["T1"],
+            "blocked": [blocked],
         }
     )
 
     assert update["report"].status == "blocked"
-    assert update["report"].blocked_tickets == ["T1"]
+    assert update["report"].blocked_tickets == [blocked]
 
 
 async def test_resolve_code_dispute_saves_the_decision():

@@ -70,8 +70,9 @@ def after_code_dispute(state: State) -> str:
 def after_ticket(state: State) -> str:
     if state["current"] < len(state["tickets"]):
         ticket = state["tickets"][state["current"]]
+        blocked_ids = [blocked.ticket_id for blocked in state["blocked"]]
 
-        if any(needed in state["blocked"] for needed in ticket.depends_on):
+        if any(needed in blocked_ids for needed in ticket.depends_on):
             return "block_ticket"
 
         return "write_plan"

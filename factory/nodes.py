@@ -3,6 +3,7 @@ from typing import TypedDict
 from factory.agents.fake import FakeAgents
 from factory.contracts import (
     AuditReport,
+    BlockedTicket,
     Implementation,
     ManagerDecision,
     Plan,
@@ -22,7 +23,7 @@ class State(TypedDict, total=False):
     plan_review: Review | None
     plan_review_count: int
     plan_decision: ManagerDecision | None
-    blocked: list[str]
+    blocked: list[BlockedTicket]
     profile: ProjectProfile
     implementation: Implementation
     code_review: Review | None
@@ -41,6 +42,25 @@ FRESH_TICKET = {
     "code_review_count": 0,
     "code_decision": None,
 }
+
+
+def block_reason(state: State) -> str:
+    ticket = state["tickets"][state["current"]]
+    blocked_ids = [blocked.ticket_id for blocked in state["blocked"]]
+
+    for needed in ticket.depends_on:
+        if needed in blocked_ids:
+            return f"Needs {needed}, which is blocked"
+
+    decision = state.get("code_decision") or state["plan_decision"]
+
+    if decision.decision == "blocked":
+        return decision.reason
+
+    review = state.get("code_review") or state["plan_review"]
+    problems = "; ".join(finding.problem for finding in review.findings)
+
+    return f"Not agreed after the last try: {problems}"
 
 
 class Nodes:
@@ -122,9 +142,10 @@ class Nodes:
 
     async def block_ticket(self, state: State) -> State:
         ticket = state["tickets"][state["current"]]
+        blocked = BlockedTicket(ticket_id=ticket.id, reason=block_reason(state))
 
         return {
-            "blocked": [*state["blocked"], ticket.id],
+            "blocked": [*state["blocked"], blocked],
             "current": state["current"] + 1,
             **FRESH_TICKET,
         }

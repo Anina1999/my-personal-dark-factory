@@ -1,5 +1,11 @@
 from factory.agents.fake import FakeAgents
-from factory.contracts import Finding, Implementation, Review, Ticket
+from factory.contracts import (
+    BlockedTicket,
+    Finding,
+    Implementation,
+    Review,
+    Ticket,
+)
 
 TICKET = Ticket(
     id="T1",
@@ -86,10 +92,11 @@ async def test_write_report_is_done_without_blocked_tickets():
 
 async def test_write_report_is_blocked_with_blocked_tickets():
     agents = FakeAgents()
-    report = await agents.write_report(blocked_tickets=["T2"])
+    blocked = BlockedTicket(ticket_id="T2", reason="No API key")
+    report = await agents.write_report(blocked_tickets=[blocked])
 
     assert report.status == "blocked"
-    assert report.blocked_tickets == ["T2"]
+    assert report.blocked_tickets == [blocked]
 
 
 async def test_analyze_project_describes_the_given_repo():

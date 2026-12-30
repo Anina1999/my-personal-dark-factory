@@ -22,6 +22,12 @@ async def run_steps(agents, **extra):
     return steps
 
 
+def blocked_reasons(result):
+    return {
+        ticket.ticket_id: ticket.reason for ticket in result["report"].blocked_tickets
+    }
+
+
 async def test_graph_repeats_the_steps_from_every_ticket():
     steps = await run_steps(FakeAgents())
 
@@ -127,7 +133,7 @@ async def test_blocked_plan_does_not_stop_the_next_ticket():
     result = await build_graph(agents).ainvoke({"task": "Greet"})
 
     assert result["merged"] == ["fake-commit-T2"]
-    assert result["report"].blocked_tickets == ["T1"]
+    assert blocked_reasons(result) == {"T1": "Fake decision"}
 
 
 async def test_manager_sides_with_the_code_author():
@@ -147,7 +153,9 @@ async def test_failed_last_try_blocks_the_code():
     result = await build_graph(agents).ainvoke({"task": "Greet"})
 
     assert result["merged"] == ["fake-commit-T2"]
-    assert result["report"].blocked_tickets == ["T1"]
+    assert blocked_reasons(result) == {
+        "T1": "Not agreed after the last try: The app crashes without a name"
+    }
 
 
 async def test_plan_dispute_does_not_count_for_the_code():
@@ -162,7 +170,10 @@ async def test_blocked_ticket_blocks_the_ones_that_need_it():
     result = await build_graph(agents).ainvoke({"task": "Greet"})
 
     assert result["merged"] == []
-    assert result["report"].blocked_tickets == ["T1", "T2"]
+    assert blocked_reasons(result) == {
+        "T1": "Fake decision",
+        "T2": "Needs T1, which is blocked",
+    }
 
 
 async def test_nothing_merged_skips_the_audit():

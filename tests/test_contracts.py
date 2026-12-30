@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from factory.contracts import (
     AuditReport,
+    BlockedTicket,
     Claim,
     Finding,
     Implementation,
@@ -206,6 +207,9 @@ VALID_REPORT = {
 }
 
 
+BLOCKED_TICKET = {"ticket_id": "T2", "reason": "No API key"}
+
+
 def test_audit_report_contains_finding_objects():
     audit = AuditReport(findings=[VALID_FINDING], evidence=["runs/demo/osv.json"])
 
@@ -220,15 +224,15 @@ def test_report_accepts_done():
 
 def test_report_rejects_done_with_blocked_tickets():
     with pytest.raises(ValidationError, match="blocked tickets"):
-        Report(**{**VALID_REPORT, "blocked_tickets": ["T2"]})
+        Report(**{**VALID_REPORT, "blocked_tickets": [BLOCKED_TICKET]})
 
 
 def test_report_accepts_blocked_with_blocked_tickets():
-    data = {**VALID_REPORT, "status": "blocked", "blocked_tickets": ["T2"]}
+    data = {**VALID_REPORT, "status": "blocked", "blocked_tickets": [BLOCKED_TICKET]}
 
     report = Report(**data)
 
-    assert report.blocked_tickets == ["T2"]
+    assert report.blocked_tickets[0].reason == "No API key"
 
 
 def test_report_accepts_blocked_without_blocked_tickets():
@@ -264,3 +268,8 @@ def test_ticket_list_rejects_a_repeated_id():
 
     with pytest.raises(ValidationError, match="T1 is repeated"):
         TicketList(items=[ticket, ticket], assumptions=[])
+
+
+def test_blocked_ticket_requires_a_reason():
+    with pytest.raises(ValidationError, match="at least 1 character"):
+        BlockedTicket(ticket_id="T2", reason="")

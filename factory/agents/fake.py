@@ -1,5 +1,6 @@
 from factory.contracts import (
     AuditReport,
+    BlockedTicket,
     Claim,
     Finding,
     Implementation,
@@ -111,7 +112,7 @@ class FakeAgents:
             reason="Fake decision",
         )
 
-    async def write_report(self, blocked_tickets: list[str]) -> Report:
+    async def write_report(self, blocked_tickets: list[BlockedTicket]) -> Report:
         return Report(
             status="blocked" if blocked_tickets else "done",
             summary="Fake run finished",

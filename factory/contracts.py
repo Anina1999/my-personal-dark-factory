@@ -103,10 +103,15 @@ class AuditReport(Contract):
     evidence: list[str]
 
 
+class BlockedTicket(Contract):
+    ticket_id: str
+    reason: str = Field(min_length=1)
+
+
 class Report(Contract):
     status: Literal["done", "blocked"]
     summary: str
-    blocked_tickets: list[str]
+    blocked_tickets: list[BlockedTicket]
     suggestions: list[str]
 
     @model_validator(mode="after")
