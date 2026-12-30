@@ -8,6 +8,7 @@ from factory.contracts import (
     ManagerDecision,
     Plan,
     ProjectProfile,
+    RejectedReview,
     Report,
     Review,
     Ticket,
@@ -32,6 +33,7 @@ class State(TypedDict, total=False):
     merged: list[str]
     report: Report
     repo_path: str
+    rejected: list[RejectedReview]
 
 
 FRESH_TICKET = {
@@ -61,6 +63,17 @@ def block_reason(state: State) -> str:
     problems = "; ".join(finding.problem for finding in review.findings)
 
     return f"Not agreed after the last try: {problems}"
+
+
+def add_rejected(
+    state: State, review: Review, decision: ManagerDecision
+) -> list[RejectedReview]:
+    rejected = state.get("rejected", [])
+
+    if decision.decision != "author":
+        return rejected
+
+    return [*rejected, RejectedReview(review=review, reason=decision.reason)]
 
 
 class Nodes:
@@ -132,13 +145,19 @@ class Nodes:
         plan_review = state["plan_review"]
         plan_decision = await self.agents.resolve_dispute(plan_review)
 
-        return {"plan_decision": plan_decision}
+        return {
+            "plan_decision": plan_decision,
+            "rejected": add_rejected(state, plan_review, plan_decision),
+        }
 
     async def resolve_code_dispute(self, state: State) -> State:
         code_review = state["code_review"]
         code_decision = await self.agents.resolve_dispute(code_review)
 
-        return {"code_decision": code_decision}
+        return {
+            "code_decision": code_decision,
+            "rejected": add_rejected(state, code_review, code_decision),
+        }
 
     async def block_ticket(self, state: State) -> State:
         ticket = state["tickets"][state["current"]]
@@ -158,6 +177,9 @@ class Nodes:
 
     async def write_report(self, state: State) -> State:
         blocked = state.get("blocked", [])
-        report = await self.agents.write_report(blocked_tickets=blocked)
+        rejected = state.get("rejected", [])
+        report = await self.agents.write_report(
+            blocked_tickets=blocked, rejected_reviews=rejected
+        )
 
         return {"report": report}

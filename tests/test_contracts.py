@@ -203,6 +203,7 @@ VALID_REPORT = {
     "status": "done",
     "summary": "All 3 tickets are merged",
     "blocked_tickets": [],
+    "rejected_reviews": [],
     "suggestions": ["Add a password reset page"],
 }
 

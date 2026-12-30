@@ -7,6 +7,7 @@ from factory.contracts import (
     Implementation,
     ManagerDecision,
     Plan,
+    RejectedReview,
     Review,
     Ticket,
 )
@@ -304,3 +305,23 @@ async def test_merge_accepts_the_manager_decision_for_the_author():
     )
 
     assert update["merged"] == ["74ea802"]
+
+
+async def test_manager_decision_for_the_author_keeps_the_rejected_review():
+    nodes = Nodes(FakeAgents(decisions=["author"]))
+    update = await nodes.resolve_code_dispute(
+        {"code_review": CODE_REVIEW, "rejected": []}
+    )
+
+    assert update["rejected"] == [
+        RejectedReview(review=CODE_REVIEW, reason="Fake decision")
+    ]
+
+
+async def test_manager_decision_for_the_reviewer_rejects_nothing():
+    nodes = Nodes(FakeAgents(decisions=["reviewer"]))
+    update = await nodes.resolve_code_dispute(
+        {"code_review": CODE_REVIEW, "rejected": []}
+    )
+
+    assert update["rejected"] == []

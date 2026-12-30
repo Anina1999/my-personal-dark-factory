@@ -108,10 +108,16 @@ class BlockedTicket(Contract):
     reason: str = Field(min_length=1)
 
 
+class RejectedReview(Contract):
+    review: Review
+    reason: str
+
+
 class Report(Contract):
     status: Literal["done", "blocked"]
     summary: str
     blocked_tickets: list[BlockedTicket]
+    rejected_reviews: list[RejectedReview]
     suggestions: list[str]
 
     @model_validator(mode="after")

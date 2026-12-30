@@ -181,3 +181,14 @@ async def test_nothing_merged_skips_the_audit():
     steps = await run_steps(agents)
 
     assert steps[-3:] == ["block_ticket", "block_ticket", "write_report"]
+
+
+async def test_report_shows_the_rejected_reviews():
+    agents = FakeAgents(plan_verdicts=["changes"] * 3, code_verdicts=["changes"] * 3)
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+    rejected = result["report"].rejected_reviews
+
+    assert [item.review.target for item in rejected] == [
+        "T1-plan-3",
+        "fake-commit-T1-fix-fix",
+    ]

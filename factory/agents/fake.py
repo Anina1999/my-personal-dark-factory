@@ -7,6 +7,7 @@ from factory.contracts import (
     ManagerDecision,
     Plan,
     ProjectProfile,
+    RejectedReview,
     Report,
     Review,
     Ticket,
@@ -112,11 +113,16 @@ class FakeAgents:
             reason="Fake decision",
         )
 
-    async def write_report(self, blocked_tickets: list[BlockedTicket]) -> Report:
+    async def write_report(
+        self,
+        blocked_tickets: list[BlockedTicket],
+        rejected_reviews: list[RejectedReview] | None = None,
+    ) -> Report:
         return Report(
             status="blocked" if blocked_tickets else "done",
             summary="Fake run finished",
             blocked_tickets=blocked_tickets,
+            rejected_reviews=rejected_reviews or [],
             suggestions=[],
         )
 
