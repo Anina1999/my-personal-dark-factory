@@ -1,11 +1,13 @@
 from factory.contracts import (
     AuditReport,
+    BlockedTicket,
     Claim,
     Finding,
     Implementation,
     ManagerDecision,
     Plan,
     ProjectProfile,
+    RejectedReview,
     Report,
     Review,
     Ticket,
@@ -27,11 +29,13 @@ class FakeAgents:
         code_verdicts: list[str] | None = None,
         decisions: list[str] | None = None,
         audit_findings: list[Finding] | None = None,
+        tickets: list[Ticket] | None = None,
     ):
         self.plan_verdicts = list(plan_verdicts or [])
         self.code_verdicts = list(code_verdicts or [])
         self.decisions = list(decisions or [])
         self.audit_findings = list(audit_findings or [])
+        self.tickets = list(tickets or [])
 
     async def write_plan(self, ticket: Ticket, review: Review | None = None) -> Plan:
         changes = [ticket.goal]
@@ -79,8 +83,25 @@ class FakeAgents:
         )
 
     async def create_tickets(
-        self, task: str, profile: ProjectProfile | None
+        self,
+        task: str,
+        profile: ProjectProfile | None,
+        audit: AuditReport | None = None,
     ) -> TicketList:
+
+        if audit:
+            fix = Ticket(
+                id="F1",
+                goal=audit.findings[0].problem,
+                criteria=[audit.findings[0].reproduce],
+                depends_on=[],
+            )
+
+            return TicketList(items=[fix], assumptions=[])
+
+        if self.tickets:
+            return TicketList(items=self.tickets, assumptions=[])
+
         first = Ticket(
             id="T1",
             goal=task,
@@ -105,12 +126,23 @@ class FakeAgents:
             reason="Fake decision",
         )
 
-    async def write_report(self, blocked_tickets: list[str]) -> Report:
+    async def write_report(
+        self,
+        blocked_tickets: list[BlockedTicket],
+        rejected_reviews: list[RejectedReview] | None = None,
+        audit: AuditReport | None = None,
+    ) -> Report:
+        findings = audit.findings if audit else []
+        blocking = [item for item in findings if item.severity == "blocking"]
+        minor = [item.problem for item in findings if item.severity == "minor"]
+
         return Report(
-            status="blocked" if blocked_tickets else "done",
+            status="blocked" if blocked_tickets or blocking else "done",
             summary="Fake run finished",
             blocked_tickets=blocked_tickets,
-            suggestions=[],
+            rejected_reviews=rejected_reviews or [],
+            open_findings=blocking,
+            suggestions=minor,
         )
 
     async def analyze_project(self, repo_path: str) -> ProjectProfile:

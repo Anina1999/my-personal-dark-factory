@@ -1,5 +1,17 @@
+import pytest
+
 from factory.agents.fake import FakeAgents
-from factory.contracts import Implementation, Plan, Ticket
+from factory.contracts import (
+    AuditReport,
+    BlockedTicket,
+    Finding,
+    Implementation,
+    ManagerDecision,
+    Plan,
+    RejectedReview,
+    Review,
+    Ticket,
+)
 from factory.nodes import Nodes
 
 TICKET = Ticket(
@@ -17,6 +29,45 @@ PLAN = Plan(
 )
 
 IMPLEMENTATION = Implementation(ticket_id="T1", commit="74ea802")
+
+PLAN_REVIEW = Review(
+    ticket_id="T1",
+    target="T1-plan-1",
+    verdict="changes",
+    findings=[
+        Finding(
+            severity="blocking",
+            where="changes",
+            problem="No plan for an empty name",
+            reproduce="Run the app with an empty name",
+        )
+    ],
+    evidence=[],
+)
+
+CODE_REVIEW = Review(
+    ticket_id="T1",
+    target="74ea802",
+    verdict="changes",
+    findings=[
+        Finding(
+            severity="blocking",
+            where="app.py:3",
+            problem="The app crashes without a name",
+            reproduce="Run the app with an empty name",
+        )
+    ],
+    evidence=[],
+)
+
+
+AGREED_REVIEW = Review(
+    ticket_id="T1",
+    target="74ea802",
+    verdict="agreed",
+    findings=[],
+    evidence=[],
+)
 
 
 async def test_create_tickets_saves_the_tickets():
@@ -71,11 +122,25 @@ async def test_review_code_checks_the_same_commit():
 async def test_merge_adds_the_commit_to_the_merged_ones():
     nodes = Nodes(FakeAgents())
 
-    state = {"implementation": IMPLEMENTATION, "merged": ["c7f6f9a"], "current": 0}
+    state = {
+        "implementation": IMPLEMENTATION,
+        "code_review": AGREED_REVIEW,
+        "merged": ["c7f6f9a"],
+        "current": 0,
+    }
 
     update = await nodes.merge(state)
 
-    assert update == {"merged": ["c7f6f9a", "74ea802"], "current": 1}
+    assert update == {
+        "merged": ["c7f6f9a", "74ea802"],
+        "current": 1,
+        "plan_review": None,
+        "plan_review_count": 0,
+        "plan_decision": None,
+        "code_review": None,
+        "code_review_count": 0,
+        "code_decision": None,
+    }
     assert state["merged"] == ["c7f6f9a"]
 
 
@@ -115,3 +180,178 @@ async def test_audit_project_checks_the_last_merged_commit():
     update = await nodes.audit_project({"merged": ["c7f6f9a", "74ea802"]})
 
     assert update["audit"].evidence == ["fake-audit-74ea802"]
+
+
+async def test_write_plan_gets_the_review():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_plan(
+        {"tickets": [TICKET], "current": 0, "plan_review": PLAN_REVIEW}
+    )
+
+    assert update["plan"].changes == ["Greet the user", "No plan for an empty name"]
+
+
+async def test_review_plan_counts_the_review():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.review_plan({"plan": PLAN, "plan_review_count": 1})
+
+    assert update["plan_review"].target == "T1-plan-2"
+    assert update["plan_review_count"] == 2
+
+
+async def test_write_code_gets_the_review():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.write_code({"plan": PLAN, "code_review": CODE_REVIEW})
+
+    assert update["implementation"].commit == "74ea802-fix"
+
+
+async def test_review_code_counts_the_reviews():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.review_code(
+        {"implementation": IMPLEMENTATION, "code_review_count": 1}
+    )
+
+    assert update["code_review_count"] == 2
+
+
+async def test_resolve_plan_dispute_saves_the_decision():
+    nodes = Nodes(FakeAgents(decisions=["reviewer"]))
+    update = await nodes.resolve_plan_dispute({"plan_review": PLAN_REVIEW})
+
+    assert update["plan_decision"].decision == "reviewer"
+
+
+async def test_block_ticket_moves_to_the_next_one():
+    nodes = Nodes(FakeAgents())
+    decision = ManagerDecision(ticket_id="T1", decision="blocked", reason="No API key")
+
+    update = await nodes.block_ticket(
+        {
+            "tickets": [TICKET],
+            "current": 0,
+            "blocked": [],
+            "plan_review_count": 3,
+            "plan_decision": decision,
+        }
+    )
+
+    assert update["blocked"] == [BlockedTicket(ticket_id="T1", reason="No API key")]
+    assert update["current"] == 1
+    assert update["plan_review_count"] == 0
+
+
+async def test_write_report_names_the_blocked_tickets():
+    nodes = Nodes(FakeAgents())
+    blocked = BlockedTicket(ticket_id="T1", reason="No API key")
+    update = await nodes.write_report(
+        {
+            "merged": ["74ea802"],
+            "blocked": [blocked],
+        }
+    )
+
+    assert update["report"].status == "blocked"
+    assert update["report"].blocked_tickets == [blocked]
+
+
+async def test_resolve_code_dispute_saves_the_decision():
+    nodes = Nodes(FakeAgents(decisions=["reviewer"]))
+    update = await nodes.resolve_code_dispute({"code_review": CODE_REVIEW})
+
+    assert update["code_decision"].decision == "reviewer"
+
+
+async def test_merge_rejects_a_review_for_another_commit():
+    nodes = Nodes(FakeAgents())
+    newer = Implementation(ticket_id="T1", commit="74ea802-fix")
+
+    with pytest.raises(ValueError, match="another commit"):
+        await nodes.merge(
+            {
+                "implementation": newer,
+                "code_review": AGREED_REVIEW,
+                "merged": [],
+                "current": 0,
+            }
+        )
+
+
+async def test_merge_rejects_code_without_approval():
+    nodes = Nodes(FakeAgents())
+
+    with pytest.raises(ValueError, match="not approved"):
+        await nodes.merge(
+            {
+                "implementation": IMPLEMENTATION,
+                "code_review": CODE_REVIEW,
+                "merged": [],
+                "current": 0,
+            }
+        )
+
+
+async def test_merge_accepts_the_manager_decision_for_the_author():
+    nodes = Nodes(FakeAgents())
+    decision = ManagerDecision(ticket_id="T1", decision="author", reason="Works")
+
+    update = await nodes.merge(
+        {
+            "implementation": IMPLEMENTATION,
+            "code_review": CODE_REVIEW,
+            "code_decision": decision,
+            "merged": [],
+            "current": 0,
+        }
+    )
+
+    assert update["merged"] == ["74ea802"]
+
+
+async def test_manager_decision_for_the_author_keeps_the_rejected_review():
+    nodes = Nodes(FakeAgents(decisions=["author"]))
+    update = await nodes.resolve_code_dispute(
+        {"code_review": CODE_REVIEW, "rejected": []}
+    )
+
+    assert update["rejected"] == [
+        RejectedReview(review=CODE_REVIEW, reason="Fake decision")
+    ]
+
+
+async def test_manager_decision_for_the_reviewer_rejects_nothing():
+    nodes = Nodes(FakeAgents(decisions=["reviewer"]))
+    update = await nodes.resolve_code_dispute(
+        {"code_review": CODE_REVIEW, "rejected": []}
+    )
+
+    assert update["rejected"] == []
+
+
+AUDIT = AuditReport(findings=CODE_REVIEW.findings, evidence=[])
+
+
+async def test_audit_project_counts_the_audits():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.audit_project({"merged": ["74ea802"], "audit_count": 1})
+
+    assert update["audit_count"] == 2
+
+
+async def test_create_fix_tickets_adds_them_after_the_old_ones():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.create_fix_tickets(
+        {"task": "Greet", "tickets": [TICKET], "audit": AUDIT}
+    )
+
+    assert [ticket.id for ticket in update["tickets"]] == ["T1", "F1"]
+
+
+async def test_create_fix_tickets_rejects_a_repeated_id():
+    nodes = Nodes(FakeAgents())
+    old = Ticket(id="F1", goal="Greet", criteria=["OK"], depends_on=[])
+
+    with pytest.raises(ValueError, match="F1 is repeated"):
+        await nodes.create_fix_tickets(
+            {"task": "Greet", "tickets": [old], "audit": AUDIT}
+        )

@@ -54,6 +54,24 @@ class TicketList(Contract):
     items: list[Ticket] = Field(min_length=1)
     assumptions: list[str]
 
+    @model_validator(mode="after")
+    def check_order(self):
+        earlier = []
+
+        for ticket in self.items:
+            if ticket.id in earlier:
+                raise ValueError(f"{ticket.id} is repeated")
+
+            for needed in ticket.depends_on:
+                if needed not in earlier:
+                    raise ValueError(
+                        f"{ticket.id} depends on {needed}, which is not before it"
+                    )
+
+            earlier.append(ticket.id)
+
+        return self
+
 
 class ManagerDecision(Contract):
     ticket_id: str
@@ -85,15 +103,30 @@ class AuditReport(Contract):
     evidence: list[str]
 
 
+class BlockedTicket(Contract):
+    ticket_id: str
+    reason: str = Field(min_length=1)
+
+
+class RejectedReview(Contract):
+    review: Review
+    reason: str
+
+
 class Report(Contract):
     status: Literal["done", "blocked"]
     summary: str
-    blocked_tickets: list[str]
+    blocked_tickets: list[BlockedTicket]
+    rejected_reviews: list[RejectedReview]
+    open_findings: list[Finding]
     suggestions: list[str]
 
     @model_validator(mode="after")
     def check_status(self):
         if self.status == "done" and self.blocked_tickets:
             raise ValueError("done report has blocked tickets")
+
+        if self.status == "done" and self.open_findings:
+            raise ValueError("done report has open findings")
 
         return self

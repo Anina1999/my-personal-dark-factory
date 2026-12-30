@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from factory.contracts import (
     AuditReport,
+    BlockedTicket,
     Claim,
     Finding,
     Implementation,
@@ -127,7 +128,8 @@ def test_ticket_requires_criteria():
 
 
 def test_tickets_contains_ticket_objects():
-    ticket_list = TicketList(items=[VALID_TICKET], assumptions=[])
+    first_ticket = {**VALID_TICKET, "depends_on": []}
+    ticket_list = TicketList(items=[first_ticket], assumptions=[])
 
     assert ticket_list.items[0].id == "T2"
 
@@ -201,8 +203,13 @@ VALID_REPORT = {
     "status": "done",
     "summary": "All 3 tickets are merged",
     "blocked_tickets": [],
+    "rejected_reviews": [],
+    "open_findings": [],
     "suggestions": ["Add a password reset page"],
 }
+
+
+BLOCKED_TICKET = {"ticket_id": "T2", "reason": "No API key"}
 
 
 def test_audit_report_contains_finding_objects():
@@ -219,15 +226,15 @@ def test_report_accepts_done():
 
 def test_report_rejects_done_with_blocked_tickets():
     with pytest.raises(ValidationError, match="blocked tickets"):
-        Report(**{**VALID_REPORT, "blocked_tickets": ["T2"]})
+        Report(**{**VALID_REPORT, "blocked_tickets": [BLOCKED_TICKET]})
 
 
 def test_report_accepts_blocked_with_blocked_tickets():
-    data = {**VALID_REPORT, "status": "blocked", "blocked_tickets": ["T2"]}
+    data = {**VALID_REPORT, "status": "blocked", "blocked_tickets": [BLOCKED_TICKET]}
 
     report = Report(**data)
 
-    assert report.blocked_tickets == ["T2"]
+    assert report.blocked_tickets[0].reason == "No API key"
 
 
 def test_report_accepts_blocked_without_blocked_tickets():
@@ -239,3 +246,37 @@ def test_report_accepts_blocked_without_blocked_tickets():
 def test_finding_rejects_empty_reproduce():
     with pytest.raises(ValidationError, match="at least 1 character"):
         Finding(**{**VALID_FINDING, "reproduce": ""})
+
+
+def test_ticket_list_accepts_a_dependency_on_an_earlier_ticket():
+    first = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=[])
+    second = Ticket(id="T2", goal="README", criteria=["OK"], depends_on=["T1"])
+
+    ticket_list = TicketList(items=[first, second], assumptions=[])
+
+    assert len(ticket_list.items) == 2
+
+
+def test_ticket_list_rejects_a_dependency_on_a_later_ticket():
+    first = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=["T2"])
+    second = Ticket(id="T2", goal="README", criteria=["OK"], depends_on=[])
+
+    with pytest.raises(ValidationError, match="T1 depends on T2"):
+        TicketList(items=[first, second], assumptions=[])
+
+
+def test_ticket_list_rejects_a_repeated_id():
+    ticket = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=[])
+
+    with pytest.raises(ValidationError, match="T1 is repeated"):
+        TicketList(items=[ticket, ticket], assumptions=[])
+
+
+def test_blocked_ticket_requires_a_reason():
+    with pytest.raises(ValidationError, match="at least 1 character"):
+        BlockedTicket(ticket_id="T2", reason="")
+
+
+def test_report_rejects_done_with_open_findings():
+    with pytest.raises(ValidationError, match="open findings"):
+        Report(**{**VALID_REPORT, "open_findings": [VALID_FINDING]})
