@@ -12,19 +12,19 @@ Every run is designed to end as `done` or `blocked`, with a report.
 
 All agents are still fake. Timeouts, retries, a budget and resume come next.
 
-The whole run in short:
+The whole run in short. Every plan and every commit is reviewed:
 
 
 ```mermaid
 graph LR
-    task([Task]) --> tickets[Split into tickets]
-    tickets --> plan[Plan and review]
-    plan --> code[Code and review]
+    task([Task]) --> tickets[Tickets]
+    tickets --> plan[Plan]
+    plan --> code[Code]
     code --> merge[Merge]
     merge -.->|next ticket| plan
-    merge -.->|no tickets left| audit[Final audit]
-    audit -.->|serious problem, once| tickets
-    audit -.->|otherwise| report([Report: done or blocked])
+    merge -.->|none left| audit[Audit]
+    audit -.->|problem, once| tickets
+    audit -.->|otherwise| report([Report])
 ```
 
 The next three diagrams show every step of the graph. A dotted arrow depends on a decision, a solid one is always followed. A rounded box with a step name continues in another diagram.
