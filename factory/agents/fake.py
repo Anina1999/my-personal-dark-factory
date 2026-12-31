@@ -1,3 +1,5 @@
+import asyncio
+
 from factory.contracts import (
     AuditReport,
     BlockedTicket,
@@ -30,14 +32,36 @@ class FakeAgents:
         decisions: list[str] | None = None,
         audit_findings: list[Finding] | None = None,
         tickets: list[Ticket] | None = None,
+        failures: dict[str, list[str]] | None = None,
     ):
         self.plan_verdicts = list(plan_verdicts or [])
         self.code_verdicts = list(code_verdicts or [])
         self.decisions = list(decisions or [])
         self.audit_findings = list(audit_findings or [])
         self.tickets = list(tickets or [])
+        self.failures = {step: list(items) for step, items in (failures or {}).items()}
+
+    async def _fail(self, step: str) -> None:
+        failures = self.failures.get(step, [])
+
+        if not failures:
+            return
+
+        failure = failures.pop(0)
+
+        if failure == "network":
+            raise ConnectionError("Fake network error")
+
+        if failure == "slow":
+            await asyncio.sleep(3600)
+
+        if failure == "wrong_answer":
+            Implementation.model_validate({})
+
+        raise ValueError(f"Unknown failure: {failure}")
 
     async def write_plan(self, ticket: Ticket, review: Review | None = None) -> Plan:
+        await self._fail("write_plan")
         changes = [ticket.goal]
 
         if review:
@@ -53,6 +77,7 @@ class FakeAgents:
     async def write_code(
         self, plan: Plan, review: Review | None = None
     ) -> Implementation:
+        await self._fail("write_code")
         commit = f"fake-commit-{plan.ticket_id}"
 
         if review:
@@ -64,9 +89,13 @@ class FakeAgents:
         )
 
     async def review_plan(self, plan: Plan, target: str) -> Review:
+        await self._fail("review_plan")
+
         return self._review(plan.ticket_id, target, self.plan_verdicts)
 
     async def review_code(self, implementation: Implementation) -> Review:
+        await self._fail("review_code")
+
         return self._review(
             implementation.ticket_id, implementation.commit, self.code_verdicts
         )
@@ -88,6 +117,8 @@ class FakeAgents:
         profile: ProjectProfile | None,
         audit: AuditReport | None = None,
     ) -> TicketList:
+
+        await self._fail("create_tickets")
 
         if audit:
             fix = Ticket(
@@ -119,6 +150,7 @@ class FakeAgents:
         return TicketList(items=[first, second], assumptions=[])
 
     async def resolve_dispute(self, review: Review) -> ManagerDecision:
+        await self._fail("resolve_dispute")
         decision = self.decisions.pop(0) if self.decisions else "author"
         return ManagerDecision(
             ticket_id=review.ticket_id,
@@ -132,6 +164,7 @@ class FakeAgents:
         rejected_reviews: list[RejectedReview] | None = None,
         audit: AuditReport | None = None,
     ) -> Report:
+        await self._fail("write_report")
         findings = audit.findings if audit else []
         blocking = [item for item in findings if item.severity == "blocking"]
         minor = [item.problem for item in findings if item.severity == "minor"]
@@ -146,6 +179,8 @@ class FakeAgents:
         )
 
     async def analyze_project(self, repo_path: str) -> ProjectProfile:
+        await self._fail("analyze_project")
+
         purpose = Claim(
             text="The app greets the user",
             evidence=[f"{repo_path}/README.md"],
@@ -166,6 +201,7 @@ class FakeAgents:
         )
 
     async def audit_project(self, commit: str) -> AuditReport:
+        await self._fail("audit_project")
         findings = [self.audit_findings.pop(0)] if self.audit_findings else []
 
         return AuditReport(findings=findings, evidence=[f"fake-audit-{commit}"])

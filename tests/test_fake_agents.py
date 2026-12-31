@@ -1,9 +1,15 @@
+import asyncio
+
+import pytest
+from pydantic import ValidationError
+
 from factory.agents.fake import FakeAgents
 from factory.contracts import (
     AuditReport,
     BlockedTicket,
     Finding,
     Implementation,
+    Plan,
     Review,
     Ticket,
 )
@@ -29,6 +35,12 @@ REVIEW = Review(
     ],
     evidence=[],
 )
+
+
+PLAN = Plan(ticket_id="T1", changes=["Greet"], tests=["Prints hello"], risks=[])
+
+
+IMPLEMENTATION = Implementation(ticket_id="T1", commit="74ea802")
 
 
 async def test_write_plan_is_for_the_given_ticket():
@@ -192,3 +204,61 @@ async def test_create_tickets_makes_a_fix_ticket_for_the_audit():
 
     assert [ticket.id for ticket in ticket_list.items] == ["F1"]
     assert ticket_list.items[0].goal == "The app crashes without a name"
+
+
+@pytest.mark.parametrize(
+    "step, inputs",
+    [
+        ("analyze_project", ["/projects/greeter"]),
+        ("create_tickets", ["Greet", None]),
+        ("write_plan", [TICKET]),
+        ("review_plan", [PLAN, "T1-plan-1"]),
+        ("write_code", [PLAN]),
+        ("review_code", [IMPLEMENTATION]),
+        ("resolve_dispute", [REVIEW]),
+        ("audit_project", ["74ea802"]),
+        ("write_report", [[]]),
+    ],
+)
+async def test_every_agent_can_fail_once(step, inputs):
+    agents = FakeAgents(failures={step: ["network"]})
+    call_agent = getattr(agents, step)
+
+    with pytest.raises(ConnectionError):
+        await call_agent(*inputs)
+
+    assert await call_agent(*inputs) == await getattr(FakeAgents(), step)(*inputs)
+
+
+async def test_agent_can_be_silent():
+    agents = FakeAgents(failures={"write_code": ["slow"]})
+
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(agents.write_code(PLAN), timeout=0.05)
+
+
+async def test_agent_can_return_a_wrong_answer():
+    agents = FakeAgents(failures={"write_code": ["wrong_answer"]})
+
+    with pytest.raises(ValidationError):
+        await agents.write_code(PLAN)
+
+
+async def test_misspelled_failure_is_an_error():
+    agents = FakeAgents(failures={"write_code": ["netwrok"]})
+
+    with pytest.raises(ValueError, match="netwrok"):
+        await agents.write_code(PLAN)
+
+
+async def test_failed_review_keeps_its_scripted_verdict():
+    agents = FakeAgents(
+        code_verdicts=["changes"], failures={"review_code": ["network"]}
+    )
+
+    with pytest.raises(ConnectionError):
+        await agents.review_code(IMPLEMENTATION)
+
+    review = await agents.review_code(IMPLEMENTATION)
+
+    assert review.verdict == "changes"

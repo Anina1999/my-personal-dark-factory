@@ -1,6 +1,12 @@
+import asyncio
+
+import pytest
+from langgraph.errors import NodeTimeoutError
+
 from factory.agents.fake import FINDING, FakeAgents
 from factory.contracts import Ticket
 from factory.graph import build_graph
+from factory.limits import Limits
 
 TICKET_STEPS = ["write_plan", "review_plan", "write_code", "review_code", "merge"]
 
@@ -231,3 +237,50 @@ async def test_minor_audit_finding_becomes_a_suggestion():
 
     assert result["report"].status == "done"
     assert result["report"].suggestions == ["The app crashes without a name"]
+
+
+AGENT_STEPS = [
+    "analyze_project",
+    "create_tickets",
+    "write_plan",
+    "review_plan",
+    "write_code",
+    "review_code",
+    "resolve_dispute",
+    "audit_project",
+    "write_report",
+]
+
+
+async def run_with_failures(limits, failures):
+    agents = FakeAgents(code_verdicts=["blocked"], failures=failures)
+    graph = build_graph(agents, limits)
+
+    async with asyncio.timeout(3):
+        return await graph.ainvoke({"task": "Greet", "repo_path": "./my-project"})
+
+
+@pytest.mark.parametrize("step", AGENT_STEPS)
+async def test_every_agent_survives_three_network_errors(step):
+    limits = Limits(network_pause=0.01)
+    result = await run_with_failures(limits, {step: ["network"] * 3})
+
+    assert result["report"].status == "done"
+
+
+@pytest.mark.parametrize("step", AGENT_STEPS)
+async def test_every_silent_agent_is_stopped(step):
+    limits = Limits(code_timeout=0.4, agent_timeout=0.2, timeout_attempts=1)
+
+    with pytest.raises(NodeTimeoutError) as caught:
+        await run_with_failures(limits, {step: ["slow"]})
+
+    expected = 0.4 if step == "write_code" else 0.2
+    assert caught.value.run_timeout == expected
+
+
+async def test_graph_has_limits_by_default():
+    graph = build_graph(FakeAgents())
+
+    assert graph.nodes["write_code"].timeout.run_timeout == 1800
+    assert graph.nodes["review_code"].timeout.run_timeout == 900
