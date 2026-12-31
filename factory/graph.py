@@ -1,6 +1,7 @@
 from langgraph.graph import END, START, StateGraph
 
 from factory.agents.fake import FakeAgents
+from factory.limits import Limits, retry_policies
 from factory.nodes import Nodes, State
 
 MAX_ROUNDS = 2
@@ -95,15 +96,22 @@ def after_audit(state: State) -> str:
     return "write_report"
 
 
-def build_graph(agents: FakeAgents):
+def build_graph(agents: FakeAgents, limits: Limits | None = None):
+
+    limits = limits or Limits()
+
     nodes = Nodes(agents)
     graph = StateGraph(State)
+
+    graph.set_node_defaults(
+        timeout=limits.agent_timeout, retry_policy=retry_policies(limits)
+    )
 
     graph.add_node("analyze_project", nodes.analyze_project)
     graph.add_node("create_tickets", nodes.create_tickets)
     graph.add_node("write_plan", nodes.write_plan)
     graph.add_node("review_plan", nodes.review_plan)
-    graph.add_node("write_code", nodes.write_code)
+    graph.add_node("write_code", nodes.write_code, timeout=limits.code_timeout)
     graph.add_node("review_code", nodes.review_code)
     graph.add_node("merge", nodes.merge)
     graph.add_node("resolve_plan_dispute", nodes.resolve_plan_dispute)
