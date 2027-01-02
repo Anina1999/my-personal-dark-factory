@@ -262,3 +262,13 @@ async def test_failed_review_keeps_its_scripted_verdict():
     review = await agents.review_code(IMPLEMENTATION)
 
     assert review.verdict == "changes"
+
+
+async def test_agent_can_fail_on_the_second_call():
+    agents = FakeAgents(failures={"write_code": ["ok", "network"]})
+
+    implementation = await agents.write_code(PLAN)
+    assert implementation.ticket_id == "T1"
+
+    with pytest.raises(ConnectionError):
+        await agents.write_code(PLAN)

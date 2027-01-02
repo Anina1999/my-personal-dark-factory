@@ -1,7 +1,6 @@
 import asyncio
 
 import pytest
-from langgraph.errors import NodeTimeoutError
 
 from factory.agents.fake import FINDING, FakeAgents
 from factory.contracts import Ticket
@@ -274,13 +273,21 @@ SHORT = Limits(
 
 
 @pytest.mark.parametrize(
-    "step", ["analyze_project", "create_tickets", "audit_project", "write_report"]
+    "step, status",
+    [
+        ("analyze_project", "blocked"),
+        ("create_tickets", "blocked"),
+        ("audit_project", "blocked"),
+        ("write_report", "done"),
+    ],
 )
-async def test_silent_agent_outside_a_ticket_is_stopped(step):
-    with pytest.raises(NodeTimeoutError) as caught:
-        await run_with_failures(SHORT, {step: ["slow"]})
+async def test_silent_agent_outside_a_ticket_ends_with_a_report(step, status):
+    result = await run_with_failures(SHORT, {step: ["slow"]})
 
-    assert caught.value.run_timeout == 0.3
+    assert result["report"].status == status
+    assert result["report"].summary == (
+        f"Written by the program. {step} failed: no answer in 0.005 minutes"
+    )
 
 
 @pytest.mark.parametrize(
@@ -380,3 +387,15 @@ async def test_our_own_bug_is_not_a_blocked_ticket():
 
     with pytest.raises(ValueError, match="our_bug"):
         await build_graph(agents, SHORT).ainvoke({"task": "Greet"})
+
+
+async def test_failed_fix_tickets_end_with_a_report():
+    agents = FakeAgents(
+        audit_findings=[FINDING],
+        failures={"create_tickets": ["ok", *["network"] * 4]},
+    )
+    result = await build_graph(agents, SHORT).ainvoke({"task": "Greet"})
+
+    assert result["report"].status == "blocked"
+    assert result["report"].open_findings == [FINDING]
+    assert "create_fix_tickets failed: network error" in result["report"].summary

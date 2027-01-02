@@ -108,6 +108,14 @@ async def block_failed_ticket(
     return Command(update={"failure": failure}, goto="block_ticket")
 
 
+async def stop_run(
+    state: State, error: NodeError
+) -> Command[Literal["write_emergency_report"]]:
+    failure = f"{error.node} failed: {failure_text(error.error)}"
+
+    return Command(update={"failure": failure}, goto="write_emergency_report")
+
+
 def build_graph(agents: FakeAgents, limits: Limits | None = None):
 
     limits = limits or Limits()
@@ -119,8 +127,8 @@ def build_graph(agents: FakeAgents, limits: Limits | None = None):
         timeout=limits.agent_timeout, retry_policy=retry_policies(limits)
     )
 
-    graph.add_node("analyze_project", nodes.analyze_project)
-    graph.add_node("create_tickets", nodes.create_tickets)
+    graph.add_node("analyze_project", nodes.analyze_project, error_handler=stop_run)
+    graph.add_node("create_tickets", nodes.create_tickets, error_handler=stop_run)
     graph.add_node("write_plan", nodes.write_plan, error_handler=block_failed_ticket)
     graph.add_node("review_plan", nodes.review_plan, error_handler=block_failed_ticket)
     graph.add_node(
@@ -142,9 +150,12 @@ def build_graph(agents: FakeAgents, limits: Limits | None = None):
         error_handler=block_failed_ticket,
     )
     graph.add_node("block_ticket", nodes.block_ticket)
-    graph.add_node("audit_project", nodes.audit_project)
-    graph.add_node("create_fix_tickets", nodes.create_fix_tickets)
-    graph.add_node("write_report", nodes.write_report)
+    graph.add_node("audit_project", nodes.audit_project, error_handler=stop_run)
+    graph.add_node(
+        "create_fix_tickets", nodes.create_fix_tickets, error_handler=stop_run
+    )
+    graph.add_node("write_report", nodes.write_report, error_handler=stop_run)
+    graph.add_node("write_emergency_report", nodes.write_emergency_report)
 
     graph.add_conditional_edges(
         START, after_start, ["analyze_project", "create_tickets"]
@@ -186,5 +197,6 @@ def build_graph(agents: FakeAgents, limits: Limits | None = None):
     )
     graph.add_edge("create_fix_tickets", "write_plan")
     graph.add_edge("write_report", END)
+    graph.add_edge("write_emergency_report", END)
 
     return graph.compile()

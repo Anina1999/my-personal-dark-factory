@@ -49,6 +49,9 @@ class FakeAgents:
 
         failure = failures.pop(0)
 
+        if failure == "ok":
+            return
+
         if failure == "network":
             raise ConnectionError("Fake network error")
 
