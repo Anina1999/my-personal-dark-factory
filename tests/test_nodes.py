@@ -450,3 +450,57 @@ async def test_manager_gets_the_code_review_in_a_code_dispute():
     )
 
     assert agents.received == CODE_REVIEW
+
+
+FAILURE = "write_report failed: network error"
+
+
+async def write_emergency_report(**state):
+    update = await Nodes(FakeAgents()).write_emergency_report(
+        {"failure": FAILURE, **state}
+    )
+
+    return update["report"]
+
+
+async def test_emergency_report_is_done_after_a_clean_audit():
+    audit = AuditReport(findings=[], evidence=[])
+    report = await write_emergency_report(audit=audit, blocked=[])
+
+    assert report.status == "done"
+    assert report.summary == f"Written by the program. {FAILURE}"
+
+
+async def test_emergency_report_is_blocked_without_an_audit():
+    report = await write_emergency_report(blocked=[])
+
+    assert report.status == "blocked"
+
+
+async def test_emergency_report_keeps_the_blocked_tickets_and_rejected_reviews():
+    blocked = [BlockedTicket(ticket_id="T2", reason="No API key")]
+    review = Review(
+        ticket_id="T1", target="c1", verdict="blocked", findings=[], evidence=[]
+    )
+    rejected = [RejectedReview(review=review, reason="The author is right")]
+    audit = AuditReport(findings=[], evidence=[])
+    report = await write_emergency_report(
+        audit=audit, blocked=blocked, rejected=rejected
+    )
+
+    assert report.status == "blocked"
+    assert report.blocked_tickets == blocked
+    assert report.rejected_reviews == rejected
+
+
+async def test_emergency_report_separates_the_audit_findings():
+    blocking = Finding(
+        severity="blocking", where="a.py", problem="Crash", reproduce="Run it"
+    )
+    minor = blocking.model_copy(update={"severity": "minor", "problem": "Slow"})
+    audit = AuditReport(findings=[blocking, minor], evidence=[])
+    report = await write_emergency_report(audit=audit, blocked=[])
+
+    assert report.status == "blocked"
+    assert report.open_findings == [blocking]
+    assert report.suggestions == ["Slow"]

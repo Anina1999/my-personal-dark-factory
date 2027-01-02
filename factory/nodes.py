@@ -203,3 +203,22 @@ class Nodes:
         )
 
         return {"report": report}
+
+    async def write_emergency_report(self, state: State) -> State:
+        blocked = state.get("blocked", [])
+        audit = state.get("audit")
+        findings = audit.findings if audit else []
+        open_findings = [item for item in findings if item.severity == "blocking"]
+        suggestions = [item.problem for item in findings if item.severity == "minor"]
+        finished = audit and not blocked and not open_findings
+
+        report = Report(
+            status="done" if finished else "blocked",
+            summary=f"Written by the program. {state['failure']}",
+            blocked_tickets=blocked,
+            rejected_reviews=state.get("rejected", []),
+            open_findings=open_findings,
+            suggestions=suggestions,
+        )
+
+        return {"report": report}
