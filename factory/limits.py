@@ -35,3 +35,22 @@ def retry_policies(limits: Limits) -> list[RetryPolicy]:
             jitter=False,
         ),
     ]
+
+
+def failure_text(error: Exception) -> str:
+    if isinstance(error, ConnectionError):
+        return "network error"
+
+    if isinstance(error, NodeTimeoutError):
+        return f"no answer in {error.run_timeout / 60:g} minutes"
+
+    if isinstance(error, ValidationError):
+        problems = []
+
+        for item in error.errors():
+            parts = [*item["loc"], item["msg"]]
+            problems.append(": ".join(str(part) for part in parts))
+
+        return f"wrong answer: {'; '.join(problems)}"
+
+    raise error

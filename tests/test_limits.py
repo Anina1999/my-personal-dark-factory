@@ -5,8 +5,8 @@ from langgraph.errors import NodeTimeoutError
 from langgraph.graph import START, StateGraph
 from pydantic import ValidationError
 
-from factory.contracts import Implementation
-from factory.limits import Limits, retry_policies
+from factory.contracts import Implementation, Review
+from factory.limits import Limits, failure_text, retry_policies
 
 
 def find_policy(error_type, limits):
@@ -84,3 +84,50 @@ async def test_langgraph_repeats_the_step(problem, error_type, expected_calls):
         await graph.compile().ainvoke({})
 
     assert calls == expected_calls
+
+
+def test_failure_text_for_the_network():
+    assert failure_text(ConnectionError("503")) == "network error"
+
+
+def test_failure_text_for_a_silent_agent():
+    error = NodeTimeoutError("review_code", 900.1, kind="run", run_timeout=900)
+
+    assert failure_text(error) == "no answer in 15 minutes"
+
+
+def test_failure_text_shows_every_wrong_field():
+    with pytest.raises(ValidationError) as caught:
+        Implementation.model_validate({"commit": 5})
+
+    assert failure_text(caught.value) == (
+        "wrong answer: ticket_id: Field required; "
+        "commit: Input should be a valid string"
+    )
+
+
+def test_failure_text_for_a_contradiction():
+    finding = {
+        "severity": "blocking",
+        "where": "a",
+        "problem": "b",
+        "reproduce": "c",
+    }
+
+    with pytest.raises(ValidationError) as caught:
+        Review(
+            ticket_id="T1",
+            target="c1",
+            verdict="agreed",
+            findings=[finding],
+            evidence=[],
+        )
+
+    assert failure_text(caught.value) == (
+        "wrong answer: Value error, agreed review has a blocking finding"
+    )
+
+
+def test_failure_text_does_not_hide_our_own_bug():
+    with pytest.raises(KeyError):
+        failure_text(KeyError("commit"))
