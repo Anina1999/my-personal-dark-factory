@@ -355,3 +355,97 @@ async def test_create_fix_tickets_rejects_a_repeated_id():
         await nodes.create_fix_tickets(
             {"task": "Greet", "tickets": [old], "audit": AUDIT}
         )
+
+
+@pytest.mark.parametrize("answer", ["reviewer", "blocked"])
+async def test_merge_rejects_code_when_the_manager_is_not_for_the_author(answer):
+    nodes = Nodes(FakeAgents())
+    decision = ManagerDecision(ticket_id="T1", decision=answer, reason="Broken")
+
+    with pytest.raises(ValueError, match="not approved"):
+        await nodes.merge(
+            {
+                "implementation": IMPLEMENTATION,
+                "code_review": CODE_REVIEW,
+                "code_decision": decision,
+                "merged": [],
+                "current": 0,
+            }
+        )
+
+
+async def test_merge_rejects_a_blocked_review():
+    nodes = Nodes(FakeAgents())
+    blocked = CODE_REVIEW.model_copy(update={"verdict": "blocked"})
+
+    with pytest.raises(ValueError, match="not approved"):
+        await nodes.merge(
+            {
+                "implementation": IMPLEMENTATION,
+                "code_review": blocked,
+                "merged": [],
+                "current": 0,
+            }
+        )
+
+
+async def test_block_ticket_names_every_problem():
+    nodes = Nodes(FakeAgents())
+    decision = ManagerDecision(ticket_id="T1", decision="reviewer", reason="Fix it")
+    findings = [*PLAN_REVIEW.findings, *CODE_REVIEW.findings]
+    review = CODE_REVIEW.model_copy(update={"findings": findings})
+
+    update = await nodes.block_ticket(
+        {
+            "tickets": [TICKET],
+            "current": 0,
+            "blocked": [],
+            "code_review": review,
+            "code_decision": decision,
+        }
+    )
+
+    assert update["blocked"][0].reason == (
+        "Not agreed after the last try: "
+        "No plan for an empty name; The app crashes without a name"
+    )
+
+
+async def test_create_tickets_gives_the_task_to_the_manager():
+    nodes = Nodes(FakeAgents())
+    update = await nodes.create_tickets({"task": "Greet the user"})
+
+    assert update["tickets"][0].goal == "Greet the user"
+
+
+class RecordingManager(FakeAgents):
+    async def create_tickets(self, task, profile, audit=None):
+        self.received = (task, profile, audit)
+
+        return await super().create_tickets(task, profile, audit)
+
+    async def resolve_dispute(self, review):
+        self.received = review
+
+        return await super().resolve_dispute(review)
+
+
+async def test_create_fix_tickets_gives_everything_to_the_manager():
+    agents = RecordingManager()
+    profile = await agents.analyze_project("./my-project")
+
+    await Nodes(agents).create_fix_tickets(
+        {"task": "Greet", "profile": profile, "tickets": [TICKET], "audit": AUDIT}
+    )
+
+    assert agents.received == ("Greet", profile, AUDIT)
+
+
+async def test_manager_gets_the_code_review_in_a_code_dispute():
+    agents = RecordingManager()
+
+    await Nodes(agents).resolve_code_dispute(
+        {"plan_review": PLAN_REVIEW, "code_review": CODE_REVIEW}
+    )
+
+    assert agents.received == CODE_REVIEW
