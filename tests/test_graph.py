@@ -268,15 +268,37 @@ async def test_every_agent_survives_three_network_errors(step):
     assert result["report"].status == "done"
 
 
-@pytest.mark.parametrize("step", AGENT_STEPS)
-async def test_every_silent_agent_is_stopped(step):
-    limits = Limits(code_timeout=0.4, agent_timeout=0.2, timeout_attempts=1)
+SHORT = Limits(
+    code_timeout=0.6, agent_timeout=0.3, timeout_attempts=1, network_pause=0.01
+)
 
+
+@pytest.mark.parametrize(
+    "step", ["analyze_project", "create_tickets", "audit_project", "write_report"]
+)
+async def test_silent_agent_outside_a_ticket_is_stopped(step):
     with pytest.raises(NodeTimeoutError) as caught:
-        await run_with_failures(limits, {step: ["slow"]})
+        await run_with_failures(SHORT, {step: ["slow"]})
 
-    expected = 0.4 if step == "write_code" else 0.2
-    assert caught.value.run_timeout == expected
+    assert caught.value.run_timeout == 0.3
+
+
+@pytest.mark.parametrize(
+    "step, minutes",
+    [
+        ("write_plan", "0.005"),
+        ("review_plan", "0.005"),
+        ("write_code", "0.01"),
+        ("review_code", "0.005"),
+    ],
+)
+async def test_silent_agent_blocks_the_ticket(step, minutes):
+    result = await run_with_failures(SHORT, {step: ["slow"]})
+
+    assert blocked_reasons(result) == {
+        "T1": f"{step} failed: no answer in {minutes} minutes",
+        "T2": "Needs T1, which is blocked",
+    }
 
 
 async def test_graph_has_limits_by_default():
@@ -327,3 +349,34 @@ async def test_only_tickets_that_need_the_blocked_one_are_blocked():
         "T2": "Fake decision",
         "T3": "Needs T2, which is blocked",
     }
+
+
+@pytest.mark.parametrize(
+    "verdicts, step",
+    [
+        ({"plan_verdicts": ["blocked"]}, "resolve_plan_dispute"),
+        ({"code_verdicts": ["blocked"]}, "resolve_code_dispute"),
+    ],
+)
+async def test_failed_manager_blocks_the_ticket(verdicts, step):
+    agents = FakeAgents(**verdicts, failures={"resolve_dispute": ["network"] * 4})
+    result = await build_graph(agents, SHORT).ainvoke({"task": "Greet"})
+
+    assert blocked_reasons(result)["T1"] == f"{step} failed: network error"
+
+
+async def test_failed_ticket_does_not_stop_the_next_one():
+    agents = FakeAgents(
+        tickets=INDEPENDENT_TICKETS, failures={"write_code": ["network"] * 4}
+    )
+    result = await build_graph(agents, SHORT).ainvoke({"task": "Greet"})
+
+    assert blocked_reasons(result) == {"T1": "write_code failed: network error"}
+    assert result["merged"] == ["fake-commit-T2"]
+
+
+async def test_our_own_bug_is_not_a_blocked_ticket():
+    agents = FakeAgents(failures={"write_code": ["our_bug"]})
+
+    with pytest.raises(ValueError, match="our_bug"):
+        await build_graph(agents, SHORT).ainvoke({"task": "Greet"})

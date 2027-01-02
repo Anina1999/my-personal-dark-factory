@@ -28,6 +28,7 @@ class State(TypedDict, total=False):
     plan_decision: ManagerDecision | None
     blocked: list[BlockedTicket]
     profile: ProjectProfile
+    failure: str | None
     implementation: Implementation
     code_review: Review | None
     code_review_count: int
@@ -45,6 +46,7 @@ FRESH_TICKET = {
     "code_review": None,
     "code_review_count": 0,
     "code_decision": None,
+    "failure": None,
 }
 
 
@@ -55,6 +57,9 @@ def block_reason(state: State) -> str:
     for needed in ticket.depends_on:
         if needed in blocked_ids:
             return f"Needs {needed}, which is blocked"
+
+    if state.get("failure"):
+        return state["failure"]
 
     decision = state.get("code_decision") or state["plan_decision"]
 

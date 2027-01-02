@@ -140,6 +140,7 @@ async def test_merge_adds_the_commit_to_the_merged_ones():
         "code_review": None,
         "code_review_count": 0,
         "code_decision": None,
+        "failure": None,
     }
     assert state["merged"] == ["c7f6f9a"]
 

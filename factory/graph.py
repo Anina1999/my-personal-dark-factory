@@ -1,7 +1,11 @@
+from typing import Literal
+
+from langgraph.errors import NodeError
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
 
 from factory.agents.fake import FakeAgents
-from factory.limits import Limits, retry_policies
+from factory.limits import Limits, failure_text, retry_policies
 from factory.nodes import Nodes, State
 
 MAX_ROUNDS = 2
@@ -96,6 +100,14 @@ def after_audit(state: State) -> str:
     return "write_report"
 
 
+async def block_failed_ticket(
+    state: State, error: NodeError
+) -> Command[Literal["block_ticket"]]:
+    failure = f"{error.node} failed: {failure_text(error.error)}"
+
+    return Command(update={"failure": failure}, goto="block_ticket")
+
+
 def build_graph(agents: FakeAgents, limits: Limits | None = None):
 
     limits = limits or Limits()
@@ -109,13 +121,26 @@ def build_graph(agents: FakeAgents, limits: Limits | None = None):
 
     graph.add_node("analyze_project", nodes.analyze_project)
     graph.add_node("create_tickets", nodes.create_tickets)
-    graph.add_node("write_plan", nodes.write_plan)
-    graph.add_node("review_plan", nodes.review_plan)
-    graph.add_node("write_code", nodes.write_code, timeout=limits.code_timeout)
-    graph.add_node("review_code", nodes.review_code)
+    graph.add_node("write_plan", nodes.write_plan, error_handler=block_failed_ticket)
+    graph.add_node("review_plan", nodes.review_plan, error_handler=block_failed_ticket)
+    graph.add_node(
+        "write_code",
+        nodes.write_code,
+        timeout=limits.code_timeout,
+        error_handler=block_failed_ticket,
+    )
+    graph.add_node("review_code", nodes.review_code, error_handler=block_failed_ticket)
     graph.add_node("merge", nodes.merge)
-    graph.add_node("resolve_plan_dispute", nodes.resolve_plan_dispute)
-    graph.add_node("resolve_code_dispute", nodes.resolve_code_dispute)
+    graph.add_node(
+        "resolve_plan_dispute",
+        nodes.resolve_plan_dispute,
+        error_handler=block_failed_ticket,
+    )
+    graph.add_node(
+        "resolve_code_dispute",
+        nodes.resolve_code_dispute,
+        error_handler=block_failed_ticket,
+    )
     graph.add_node("block_ticket", nodes.block_ticket)
     graph.add_node("audit_project", nodes.audit_project)
     graph.add_node("create_fix_tickets", nodes.create_fix_tickets)
