@@ -4,6 +4,7 @@ from factory.agents.fake import FakeAgents
 from factory.contracts import (
     AuditReport,
     BlockedTicket,
+    FailedAttempt,
     Finding,
     Implementation,
     ManagerDecision,
@@ -504,3 +505,14 @@ async def test_emergency_report_separates_the_audit_findings():
     assert report.status == "blocked"
     assert report.open_findings == [blocking]
     assert report.suggestions == ["Slow"]
+
+
+@pytest.mark.parametrize("step", ["write_report", "write_emergency_report"])
+async def test_both_reports_show_the_failed_attempts(step):
+    nodes = Nodes(FakeAgents())
+    attempt = FailedAttempt(step="review_code", reason="network error")
+    nodes.failed_attempts.append(attempt)
+
+    update = await getattr(nodes, step)({"failure": FAILURE})
+
+    assert update["report"].failed_attempts == [attempt]

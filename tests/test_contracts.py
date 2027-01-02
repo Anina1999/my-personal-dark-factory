@@ -5,6 +5,7 @@ from factory.contracts import (
     AuditReport,
     BlockedTicket,
     Claim,
+    FailedAttempt,
     Finding,
     Implementation,
     ManagerDecision,
@@ -207,6 +208,7 @@ VALID_REPORT = {
     "rejected_reviews": [],
     "open_findings": [],
     "suggestions": ["Add a password reset page"],
+    "failed_attempts": [],
 }
 
 
@@ -298,6 +300,7 @@ def test_report_rejects_done_with_open_findings():
         AuditReport,
         BlockedTicket,
         RejectedReview,
+        FailedAttempt,
         Report,
     ],
 )

@@ -4,6 +4,7 @@ from factory.contracts import (
     AuditReport,
     BlockedTicket,
     Claim,
+    FailedAttempt,
     Finding,
     Implementation,
     ManagerDecision,
@@ -166,6 +167,7 @@ class FakeAgents:
         blocked_tickets: list[BlockedTicket],
         rejected_reviews: list[RejectedReview] | None = None,
         audit: AuditReport | None = None,
+        failed_attempts: list[FailedAttempt] | None = None,
     ) -> Report:
         await self._fail("write_report")
         findings = audit.findings if audit else []
@@ -179,6 +181,7 @@ class FakeAgents:
             rejected_reviews=rejected_reviews or [],
             open_findings=blocking,
             suggestions=minor,
+            failed_attempts=failed_attempts or [],
         )
 
     async def analyze_project(self, repo_path: str) -> ProjectProfile:

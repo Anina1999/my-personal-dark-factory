@@ -113,6 +113,11 @@ class RejectedReview(Contract):
     reason: str
 
 
+class FailedAttempt(Contract):
+    step: str
+    reason: str = Field(min_length=1)
+
+
 class Report(Contract):
     status: Literal["done", "blocked"]
     summary: str
@@ -120,6 +125,7 @@ class Report(Contract):
     rejected_reviews: list[RejectedReview]
     open_findings: list[Finding]
     suggestions: list[str]
+    failed_attempts: list[FailedAttempt]
 
     @model_validator(mode="after")
     def check_status(self):

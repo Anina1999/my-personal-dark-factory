@@ -4,6 +4,7 @@ from factory.agents.fake import FakeAgents
 from factory.contracts import (
     AuditReport,
     BlockedTicket,
+    FailedAttempt,
     Implementation,
     ManagerDecision,
     Plan,
@@ -86,6 +87,7 @@ def add_rejected(
 class Nodes:
     def __init__(self, agents: FakeAgents):
         self.agents = agents
+        self.failed_attempts: list[FailedAttempt] = []
 
     async def analyze_project(self, state: State) -> State:
         repo_path = state["repo_path"]
@@ -200,6 +202,7 @@ class Nodes:
             blocked_tickets=blocked,
             rejected_reviews=rejected,
             audit=state.get("audit"),
+            failed_attempts=self.failed_attempts,
         )
 
         return {"report": report}
@@ -219,6 +222,7 @@ class Nodes:
             rejected_reviews=state.get("rejected", []),
             open_findings=open_findings,
             suggestions=suggestions,
+            failed_attempts=self.failed_attempts,
         )
 
         return {"report": report}
