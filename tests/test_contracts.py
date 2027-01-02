@@ -10,6 +10,7 @@ from factory.contracts import (
     ManagerDecision,
     Plan,
     ProjectProfile,
+    RejectedReview,
     Report,
     Review,
     Ticket,
@@ -280,3 +281,81 @@ def test_blocked_ticket_requires_a_reason():
 def test_report_rejects_done_with_open_findings():
     with pytest.raises(ValidationError, match="open findings"):
         Report(**{**VALID_REPORT, "open_findings": [VALID_FINDING]})
+
+
+@pytest.mark.parametrize(
+    "contract",
+    [
+        Finding,
+        Plan,
+        Implementation,
+        Review,
+        Ticket,
+        TicketList,
+        ManagerDecision,
+        Claim,
+        ProjectProfile,
+        AuditReport,
+        BlockedTicket,
+        RejectedReview,
+        Report,
+    ],
+)
+def test_every_field_is_required(contract):
+    optional = [
+        name for name, field in contract.model_fields.items() if not field.is_required()
+    ]
+
+    assert optional == []
+
+
+def test_review_rejects_unknown_verdict():
+    with pytest.raises(ValidationError, match="verdict"):
+        Review(**{**VALID_REVIEW, "verdict": "maybe"})
+
+
+def test_report_rejects_unknown_status():
+    with pytest.raises(ValidationError, match="status"):
+        Report(**{**VALID_REPORT, "status": "almost done"})
+
+
+def test_claim_accepts_inferred():
+    claim = Claim(**{**VALID_CLAIM, "confidence": "inferred"})
+
+    assert claim.confidence == "inferred"
+
+
+def test_claim_rejects_unknown_confidence():
+    with pytest.raises(ValidationError, match="confidence"):
+        Claim(**{**VALID_CLAIM, "confidence": "maybe"})
+
+
+def test_review_rejects_agreed_with_minor_and_blocking_findings():
+    minor = {**VALID_FINDING, "severity": "minor"}
+    data = {**VALID_REVIEW, "verdict": "agreed", "findings": [minor, VALID_FINDING]}
+
+    with pytest.raises(ValidationError, match="blocking finding"):
+        Review(**data)
+
+
+def test_ticket_list_rejects_a_ticket_that_needs_itself():
+    ticket = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=["T1"])
+
+    with pytest.raises(ValidationError, match="T1 depends on T1"):
+        TicketList(items=[ticket], assumptions=[])
+
+
+def test_ticket_list_checks_every_dependency():
+    first = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=[])
+    second = Ticket(id="T2", goal="README", criteria=["OK"], depends_on=["T1", "T9"])
+
+    with pytest.raises(ValidationError, match="T2 depends on T9"):
+        TicketList(items=[first, second], assumptions=[])
+
+
+def test_ticket_list_finds_a_repeated_id_further_back():
+    first = Ticket(id="T1", goal="Greet", criteria=["OK"], depends_on=[])
+    second = Ticket(id="T2", goal="README", criteria=["OK"], depends_on=[])
+
+    with pytest.raises(ValidationError, match="T1 is repeated"):
+        TicketList(items=[first, second, first], assumptions=[])

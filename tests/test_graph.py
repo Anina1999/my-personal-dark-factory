@@ -284,3 +284,46 @@ async def test_graph_has_limits_by_default():
 
     assert graph.nodes["write_code"].timeout.run_timeout == 1800
     assert graph.nodes["review_code"].timeout.run_timeout == 900
+
+
+async def test_manager_blocks_the_code():
+    agents = FakeAgents(
+        code_verdicts=["blocked"],
+        decisions=["blocked"],
+        tickets=INDEPENDENT_TICKETS,
+    )
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["merged"] == ["fake-commit-T2"]
+    assert blocked_reasons(result) == {"T1": "Fake decision"}
+    assert result["report"].rejected_reviews == []
+
+
+async def test_blocked_code_does_not_use_the_old_plan_decision():
+    agents = FakeAgents(
+        plan_verdicts=["blocked"],
+        code_verdicts=["blocked"],
+        decisions=["author", "blocked"],
+        tickets=INDEPENDENT_TICKETS,
+    )
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert blocked_reasons(result) == {"T1": "Fake decision"}
+
+
+async def test_only_tickets_that_need_the_blocked_one_are_blocked():
+    tickets = [
+        *INDEPENDENT_TICKETS,
+        Ticket(id="T3", goal="Test", criteria=["OK"], depends_on=["T1", "T2"]),
+        Ticket(id="T4", goal="Style", criteria=["OK"], depends_on=["T1"]),
+    ]
+    agents = FakeAgents(
+        plan_verdicts=["agreed", "blocked"], decisions=["blocked"], tickets=tickets
+    )
+    result = await build_graph(agents).ainvoke({"task": "Greet"})
+
+    assert result["merged"] == ["fake-commit-T1", "fake-commit-T4"]
+    assert blocked_reasons(result) == {
+        "T2": "Fake decision",
+        "T3": "Needs T2, which is blocked",
+    }
